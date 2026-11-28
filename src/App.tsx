@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   CalendarClock,
   Clock3,
@@ -20,7 +20,16 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { supabase, type Shop } from '@/lib/supabase';
+import {
+  addShop,
+  deleteScreenshot,
+  deleteShop,
+  getScreenshot,
+  listShops,
+  saveScreenshot,
+  updateShop,
+  type Shop,
+} from '@/lib/shopStore';
 
 const STATUSES = ['Активный', 'Отправлен', 'Доехал', 'Рефанд'] as const;
 const MAX_SCREENSHOT_SIZE = 10 * 1024 * 1024;
@@ -112,51 +121,15 @@ function fieldClassName() {
 }
 
 export default function App() {
-  const [shops, setShops] = useState<Shop[]>([]);
-  const [screenshotUrls, setScreenshotUrls] = useState<Record<string, string>>({});
-  const [loading, setLoading] = useState(true);
+  const [shops, setShops] = useState<Shop[]>(() => listShops());
   const [error, setError] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [screenshotFile, setScreenshotFile] = useState<File | null>(null);
   const [screenshotPreview, setScreenshotPreview] = useState('');
-  const [screenshotLoading, setScreenshotLoading] = useState(false);
   const [screenshotRemoved, setScreenshotRemoved] = useState(false);
   const [saving, setSaving] = useState(false);
-
-  const load = useCallback(async () => {
-    const { data, error: loadError } = await supabase
-      .from('shops')
-      .select('*')
-      .order('created_at', { ascending: false });
-
-    if (loadError) {
-      setError('Не удалось загрузить записи');
-      setLoading(false);
-      return;
-    }
-
-    const nextShops = (data ?? []) as Shop[];
-    const nextScreenshotUrls: Record<string, string> = {};
-    await Promise.all(
-      nextShops.filter((shop) => shop.screenshot_path).map(async (shop) => {
-        const { data: signedData } = await supabase.storage
-          .from('shop-screenshots')
-          .createSignedUrl(shop.screenshot_path, 3600);
-        if (signedData?.signedUrl) nextScreenshotUrls[shop.id] = signedData.signedUrl;
-      }),
-    );
-
-    setShops(nextShops);
-    setScreenshotUrls(nextScreenshotUrls);
-    setError(null);
-    setLoading(false);
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   const totals = useMemo(() => shops.reduce(
     (acc, shop) => ({
@@ -171,7 +144,6 @@ export default function App() {
     setModalOpen(false);
     setScreenshotFile(null);
     setScreenshotPreview('');
-    setScreenshotLoading(false);
     setScreenshotRemoved(false);
   }
 
@@ -207,13 +179,7 @@ export default function App() {
     setScreenshotPreview('');
     setScreenshotRemoved(false);
     setModalOpen(true);
-    if (shop.screenshot_path) {
-      setScreenshotLoading(true);
-      void supabase.storage.from('shop-screenshots').createSignedUrl(shop.screenshot_path, 3600).then(({ data }) => {
-        setScreenshotPreview(data?.signedUrl ?? '');
-        setScreenshotLoading(false);
-      });
-    }
+    if (shop.screenshot_path) setScreenshotPreview(getScreenshot(shop.screenshot_path));
   }
 
   function handleScreenshotChange(event: ChangeEvent<HTMLInputElement>) {
@@ -230,34 +196,27 @@ export default function App() {
     setScreenshotRemoved(false);
   }
 
-  async function uploadScreenshot(file: File) {
-    const extension = file.name.split('.').pop()?.toLowerCase() || 'jpg';
-    const path = `shops/${crypto.randomUUID()}.${extension}`;
-    const { error: uploadError } = await supabase.storage.from('shop-screenshots').upload(path, file, {
-      contentType: file.type,
-      upsert: false,
-    });
-    if (uploadError) throw uploadError;
-    return path;
-  }
-
   async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!form.seller_name.trim() || !form.item_name.trim()) return;
 
     setSaving(true);
-    let uploadedPath = '';
-    const existingShop = editingId ? shops.find((shop) => shop.id === editingId) : undefined;
-    const previousScreenshotPath = existingShop?.screenshot_path || '';
-
+    let savedPath = '';
     try {
-      if (screenshotFile) uploadedPath = await uploadScreenshot(screenshotFile);
+      const previousPath = form.screenshot_path;
+      if (screenshotRemoved) {
+        if (previousPath) deleteScreenshot(previousPath);
+      } else if (screenshotFile) {
+        if (previousPath) deleteScreenshot(previousPath);
+        savedPath = await saveScreenshot(screenshotFile);
+      }
+
       const payload = {
         platform: 'AliExpress',
         shop_name: 'AliExpress',
         seller_name: form.seller_name.trim(),
         item_name: form.item_name.trim(),
-        screenshot_path: screenshotRemoved ? '' : uploadedPath || form.screenshot_path,
+        screenshot_path: screenshotRemoved ? '' : savedPath || form.screenshot_path,
         recipient_full_name: form.recipient_full_name.trim(),
         recipient_phone: form.recipient_phone.trim(),
         recipient_address: form.recipient_address.trim(),
@@ -272,40 +231,23 @@ export default function App() {
         status: form.status,
       };
 
-      const result = editingId
-        ? await supabase.from('shops').update(payload).eq('id', editingId)
-        : await supabase.from('shops').insert(payload);
+      if (editingId) updateShop(editingId, payload);
+      else addShop(payload);
 
-      if (result.error) throw result.error;
-
-      const nextScreenshotPath = payload.screenshot_path;
-      const oldPathToRemove = previousScreenshotPath && previousScreenshotPath !== nextScreenshotPath ? previousScreenshotPath : '';
-      if (oldPathToRemove) await supabase.storage.from('shop-screenshots').remove([oldPathToRemove]);
-
+      setShops(listShops());
       setSaving(false);
       closeModal();
-      await load();
     } catch (cause) {
       console.error('shop save failed', cause);
-      if (uploadedPath) await supabase.storage.from('shop-screenshots').remove([uploadedPath]);
+      if (savedPath) deleteScreenshot(savedPath);
       setSaving(false);
       setError('Не удалось сохранить запись. Проверьте данные и попробуйте ещё раз.');
     }
   }
 
-  async function handleDelete(shop: Shop) {
-    const { error: deleteError } = await supabase.from('shops').delete().eq('id', shop.id);
-    if (deleteError) {
-      setError('Не удалось удалить запись');
-      return;
-    }
-    if (shop.screenshot_path) await supabase.storage.from('shop-screenshots').remove([shop.screenshot_path]);
-    setShops((previous) => previous.filter((item) => item.id !== shop.id));
-    setScreenshotUrls((previous) => {
-      const next = { ...previous };
-      delete next[shop.id];
-      return next;
-    });
+  function handleDelete(shop: Shop) {
+    deleteShop(shop.id);
+    setShops(listShops());
   }
 
   return (
@@ -352,9 +294,7 @@ export default function App() {
             </div>
           </div>
 
-          {loading ? (
-            <div className="flex items-center justify-center py-24 text-neutral-400"><Loader2 className="mr-2 animate-spin" size={20} /> Загрузка...</div>
-          ) : shops.length === 0 ? (
+          {shops.length === 0 ? (
             <div className="flex flex-col items-center justify-center px-4 py-24 text-center">
               <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-neutral-100 text-neutral-400"><ShoppingBag size={25} /></div>
               <p className="font-medium text-neutral-700">Пока нет заказов</p>
@@ -391,9 +331,9 @@ export default function App() {
                       </td>
                       <td className="max-w-[230px] px-4 py-4">
                         <div className="font-medium text-neutral-800">{shop.item_name || 'Предмет не указан'}</div>
-                        {screenshotUrls[shop.id] ? (
-                          <a href={screenshotUrls[shop.id]} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-2 text-xs font-medium text-sky-600 hover:text-sky-700">
-                            <img src={screenshotUrls[shop.id]} alt="Скриншот лота" className="h-11 w-14 rounded-lg border border-neutral-200 object-cover" />
+                        {shop.screenshot_path && getScreenshot(shop.screenshot_path) ? (
+                          <a href={getScreenshot(shop.screenshot_path)} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-2 text-xs font-medium text-sky-600 hover:text-sky-700">
+                            <img src={getScreenshot(shop.screenshot_path)} alt="Скриншот лота" className="h-11 w-14 rounded-lg border border-neutral-200 object-cover" />
                             Открыть скрин <ExternalLink size={12} />
                           </a>
                         ) : <span className="mt-2 inline-flex items-center gap-1 text-xs text-neutral-400"><ImagePlus size={13} /> Скрина нет</span>}
@@ -424,7 +364,7 @@ export default function App() {
                       <td className="px-4 py-4"><span className={`inline-block rounded-full px-2.5 py-1 text-xs font-medium ring-1 ${statusStyles[shop.status] ?? 'bg-neutral-100 text-neutral-600 ring-neutral-200'}`}>{shop.status}</span></td>
                       <td className="whitespace-nowrap px-4 py-4 pr-6 text-right">
                         <button onClick={() => openEdit(shop)} className="rounded-lg p-2 text-neutral-400 transition-colors hover:bg-sky-50 hover:text-sky-600" title="Редактировать"><Pencil size={16} /></button>
-                        <button onClick={() => void handleDelete(shop)} className="rounded-lg p-2 text-neutral-400 transition-colors hover:bg-rose-50 hover:text-rose-600" title="Удалить"><Trash2 size={16} /></button>
+                        <button onClick={() => handleDelete(shop)} className="rounded-lg p-2 text-neutral-400 transition-colors hover:bg-rose-50 hover:text-rose-600" title="Удалить"><Trash2 size={16} /></button>
                       </td>
                     </tr>
                   ))}
@@ -464,7 +404,6 @@ export default function App() {
                       <input type="file" accept="image/jpeg,image/png,image/webp" onChange={handleScreenshotChange} className="sr-only" />
                     </label>
                     <span className="text-xs text-neutral-400">JPG, PNG или WEBP до 10 МБ</span>
-                    {screenshotLoading && <Loader2 size={17} className="animate-spin text-neutral-400" />}
                     {screenshotPreview && <img src={screenshotPreview} alt="Предпросмотр скрина лота" className="h-14 w-20 rounded-lg border border-neutral-200 object-cover" />}
                     {form.screenshot_path && !screenshotRemoved && !screenshotFile && <button type="button" onClick={() => { setScreenshotRemoved(true); setScreenshotPreview(''); }} className="text-xs font-medium text-rose-600 hover:text-rose-700">Удалить скрин</button>}
                   </div>
