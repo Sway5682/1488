@@ -1,74 +1,54 @@
-import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
 import {
-  CalendarClock,
-  Clock3,
-  ExternalLink,
-  ImagePlus,
-  Inbox,
-  Loader2,
-  MapPin,
-  PackageCheck,
-  Pencil,
-  Phone,
-  Plus,
-  Send,
-  ShoppingBag,
-  Store,
-  Trash2,
-  Upload,
-  UserRound,
-  Wallet,
-  X,
+  CalendarClock, Clock3, ExternalLink, Flame, Gavel, ImagePlus, Inbox, Loader2,
+  MapPin, Pencil, Phone, Plus, Send, ShoppingBag, Store, Sun, Moon, Trash2,
+  Upload, UserRound, X,
 } from 'lucide-react';
 import {
-  addShop,
-  deleteScreenshot,
-  deleteShop,
-  getScreenshot,
-  listShops,
-  saveScreenshot,
-  updateShop,
-  type Shop,
+  addShop, deleteEvidence, deleteScreenshot, deleteShop, getEvidence, getScreenshot,
+  listShops, saveEvidence, saveScreenshot, updateShop, type Shop,
 } from '@/lib/shopStore';
 
 const STATUSES = ['Активный', 'Отправлен', 'Доехал', 'Рефанд'] as const;
-const MAX_SCREENSHOT_SIZE = 10 * 1024 * 1024;
+const REFUND_METHODS = ['Отказ от рефаунда', 'Полный рефаунд', 'Частичный рефаунд'] as const;
+const CURRENCIES = ['UAH', 'USD'] as const;
+const MAX_IMAGE_SIZE = 10 * 1024 * 1024;
 const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
 type FormState = {
-  shop_name: string;
   seller_name: string;
   item_name: string;
   screenshot_path: string;
-  recipient_full_name: string;
+  recipient_first_name: string;
+  recipient_last_name: string;
   recipient_phone: string;
+  recipient_email: string;
   recipient_address: string;
+  recipient_zip: string;
   hung_amount: string;
-  sent_amount: string;
-  arrived_amount: string;
+  hung_currency: string;
   hung_at: string;
   sent_at: string;
-  arrived_at: string;
+  warmup_amount: string;
+  warmup_currency: string;
+  warmup_units: string;
+  warmup_at: string;
   refund_method: string;
+  refund_reason: string;
+  evidence_path: string;
+  evidence_paths: string[];
+  evidence_caption: string;
+  arbitration_amount: string;
   status: string;
 };
 
 const emptyForm: FormState = {
-  shop_name: 'AliExpress',
-  seller_name: '',
-  item_name: '',
-  screenshot_path: '',
-  recipient_full_name: '',
-  recipient_phone: '',
-  recipient_address: '',
-  hung_amount: '',
-  sent_amount: '',
-  arrived_amount: '',
-  hung_at: '',
-  sent_at: '',
-  arrived_at: '',
-  refund_method: '',
-  status: 'Активный',
+  seller_name: '', item_name: '', screenshot_path: '', recipient_first_name: '',
+  recipient_last_name: '', recipient_phone: '', recipient_email: '', recipient_address: '',
+  recipient_zip: '', hung_amount: '', hung_currency: 'UAH', hung_at: '', sent_at: '',
+  warmup_amount: '', warmup_currency: 'UAH', warmup_units: '', warmup_at: '',
+  refund_method: 'Отказ от рефаунда', refund_reason: '', evidence_path: '', evidence_paths: [],
+  evidence_caption: '', arbitration_amount: '', status: 'Активный',
 };
 
 const statusStyles: Record<string, string> = {
@@ -82,12 +62,15 @@ function money(value: number) {
   return value.toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+function fieldClassName() {
+  return 'mt-1 w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-900 outline-none transition duration-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-100 dark:focus:border-emerald-400';
+}
+
 function toLocalInputValue(value: string | null) {
   if (!value) return '';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '';
-  const offsetDate = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
-  return offsetDate.toISOString().slice(0, 16);
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 }
 
 function toIsoValue(value: string) {
@@ -99,25 +82,22 @@ function toIsoValue(value: string) {
 function formatDateTime(value: string | null) {
   if (!value) return '—';
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
-  return new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(date);
+  return Number.isNaN(date.getTime()) ? '—' : new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(date);
 }
 
-function formatTravelTime(start: string | null, end: string | null) {
-  if (!start || !end) return '—';
-  const difference = new Date(end).getTime() - new Date(start).getTime();
-  if (difference <= 0) return '—';
-  const minutes = Math.floor(difference / 60000);
-  const days = Math.floor(minutes / 1440);
-  const hours = Math.floor((minutes % 1440) / 60);
-  const restMinutes = minutes % 60;
-  if (days > 0) return `${days} д ${hours} ч`;
-  if (hours > 0) return `${hours} ч ${restMinutes} мин`;
-  return `${restMinutes} мин`;
+function formatPhone(digits: string) {
+  const clean = digits.replace(/\D/g, '').replace(/^380/, '').slice(0, 9);
+  if (!clean) return '';
+  const groups = [clean.slice(0, 2), clean.slice(2, 5), clean.slice(5, 7), clean.slice(7, 9)].filter(Boolean);
+  return `+380 ${groups.join(' ')}`;
 }
 
-function fieldClassName() {
-  return 'mt-1 w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-900 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100';
+function extractPhone(value: string) {
+  return value.replace(/\D/g, '').replace(/^380/, '').slice(0, 9);
+}
+
+function currencySymbol(currency: string) {
+  return currency === 'USD' ? '$' : '₴';
 }
 
 export default function App() {
@@ -129,345 +109,169 @@ export default function App() {
   const [screenshotFile, setScreenshotFile] = useState<File | null>(null);
   const [screenshotPreview, setScreenshotPreview] = useState('');
   const [screenshotRemoved, setScreenshotRemoved] = useState(false);
+  const [evidenceFiles, setEvidenceFiles] = useState<File[]>([]);
+  const [evidencePreviews, setEvidencePreviews] = useState<string[]>([]);
+  const [evidenceRemoved, setEvidenceRemoved] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [rateOpen, setRateOpen] = useState(false);
+  const [exchangeRate, setExchangeRate] = useState(() => Number(localStorage.getItem('aliexpress-tracker:usd-rate')) || 42);
+  const [darkMode, setDarkMode] = useState(() => localStorage.getItem('aliexpress-tracker:dark-mode') === 'true');
 
-  const totals = useMemo(() => shops.reduce(
-    (acc, shop) => ({
-      hung: acc.hung + Number(shop.hung_amount),
-      sent: acc.sent + Number(shop.sent_amount),
-      arrived: acc.arrived + Number(shop.arrived_amount),
-    }),
-    { hung: 0, sent: 0, arrived: 0 },
-  ), [shops]);
+  useEffect(() => localStorage.setItem('aliexpress-tracker:usd-rate', String(exchangeRate)), [exchangeRate]);
+  useEffect(() => localStorage.setItem('aliexpress-tracker:dark-mode', String(darkMode)), [darkMode]);
 
-  function closeModal() {
-    setModalOpen(false);
-    setScreenshotFile(null);
-    setScreenshotPreview('');
-    setScreenshotRemoved(false);
+  const totals = useMemo(() => shops.reduce((acc, shop) => {
+    if (shop.hung_currency === 'USD') acc.hungUsd += Number(shop.hung_amount); else acc.hungUah += Number(shop.hung_amount);
+    if (shop.warmup_currency === 'USD') acc.warmupUsd += Number(shop.warmup_amount); else acc.warmupUah += Number(shop.warmup_amount);
+    acc.arbitration += Number(shop.arbitration_amount);
+    return acc;
+  }, { hungUah: 0, hungUsd: 0, warmupUah: 0, warmupUsd: 0, arbitration: 0 }), [shops]);
+
+  const turnoverUah = totals.hungUah + totals.warmupUah + (totals.hungUsd + totals.warmupUsd) * exchangeRate;
+  const turnoverUsd = totals.hungUsd + totals.warmupUsd + (totals.hungUah + totals.warmupUah) / exchangeRate;
+
+  function resetUploads() {
+    setScreenshotFile(null); setScreenshotPreview(''); setScreenshotRemoved(false);
+    setEvidenceFiles([]); setEvidencePreviews([]); setEvidenceRemoved(false);
   }
 
-  function openAdd() {
-    setEditingId(null);
-    setForm({ ...emptyForm });
-    setScreenshotFile(null);
-    setScreenshotPreview('');
-    setScreenshotRemoved(false);
-    setModalOpen(true);
-  }
+  function closeModal() { setModalOpen(false); resetUploads(); }
+
+  function openAdd() { setEditingId(null); setForm({ ...emptyForm }); resetUploads(); setModalOpen(true); }
 
   function openEdit(shop: Shop) {
     setEditingId(shop.id);
     setForm({
-      shop_name: shop.shop_name || 'AliExpress',
-      seller_name: shop.seller_name,
-      item_name: shop.item_name,
-      screenshot_path: shop.screenshot_path,
-      recipient_full_name: shop.recipient_full_name,
-      recipient_phone: shop.recipient_phone,
-      recipient_address: shop.recipient_address,
-      hung_amount: String(shop.hung_amount || ''),
-      sent_amount: String(shop.sent_amount || ''),
-      arrived_amount: String(shop.arrived_amount || ''),
-      hung_at: toLocalInputValue(shop.hung_at),
-      sent_at: toLocalInputValue(shop.sent_at),
-      arrived_at: toLocalInputValue(shop.arrived_at),
-      refund_method: shop.refund_method,
-      status: shop.status,
+      seller_name: shop.seller_name, item_name: shop.item_name, screenshot_path: shop.screenshot_path,
+      recipient_first_name: shop.recipient_first_name, recipient_last_name: shop.recipient_last_name,
+      recipient_phone: shop.recipient_phone, recipient_email: shop.recipient_email ?? '',
+      recipient_address: shop.recipient_address, recipient_zip: shop.recipient_zip,
+      hung_amount: String(shop.hung_amount || ''), hung_currency: shop.hung_currency || 'UAH',
+      hung_at: toLocalInputValue(shop.hung_at), sent_at: toLocalInputValue(shop.sent_at),
+      warmup_amount: String(shop.warmup_amount || ''), warmup_currency: shop.warmup_currency || 'UAH',
+      warmup_units: String(shop.warmup_units || ''), warmup_at: toLocalInputValue(shop.warmup_at),
+      refund_method: shop.refund_method || REFUND_METHODS[0], refund_reason: shop.refund_reason ?? '',
+      evidence_path: shop.evidence_path, evidence_paths: shop.evidence_paths ?? (shop.evidence_path ? [shop.evidence_path] : []),
+      evidence_caption: shop.evidence_caption ?? '', arbitration_amount: String(shop.arbitration_amount || ''), status: shop.status,
     });
-    setScreenshotFile(null);
-    setScreenshotPreview('');
-    setScreenshotRemoved(false);
-    setModalOpen(true);
+    resetUploads(); setModalOpen(true);
     if (shop.screenshot_path) setScreenshotPreview(getScreenshot(shop.screenshot_path));
+    const paths = shop.evidence_paths ?? (shop.evidence_path ? [shop.evidence_path] : []);
+    setEvidencePreviews(paths.map(getEvidence).filter(Boolean));
   }
 
-  function handleScreenshotChange(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    if (!ALLOWED_IMAGE_TYPES.includes(file.type) || file.size > MAX_SCREENSHOT_SIZE) {
-      setError('Выберите JPG, PNG или WEBP размером до 10 МБ');
-      event.target.value = '';
-      return;
+  function handleImageChange(event: ChangeEvent<HTMLInputElement>, kind: 'lot' | 'evidence') {
+    const files = Array.from(event.target.files ?? []);
+    if (!files.length) return;
+    if (files.some((file) => !ALLOWED_IMAGE_TYPES.includes(file.type) || file.size > MAX_IMAGE_SIZE)) {
+      setError('Выберите JPG, PNG или WEBP размером до 10 МБ'); event.target.value = ''; return;
     }
     setError(null);
-    setScreenshotFile(file);
-    setScreenshotPreview(URL.createObjectURL(file));
-    setScreenshotRemoved(false);
+    if (kind === 'lot') { setScreenshotFile(files[0]); setScreenshotPreview(URL.createObjectURL(files[0])); setScreenshotRemoved(false); }
+    else { setEvidenceFiles(files); setEvidencePreviews(files.map((file) => URL.createObjectURL(file))); setEvidenceRemoved(false); }
   }
 
   async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!form.seller_name.trim() || !form.item_name.trim()) return;
-
+    if (!form.seller_name.trim() || !form.item_name.trim() || (form.refund_method === 'Отказ от рефаунда' && !form.refund_reason.trim())) return;
     setSaving(true);
-    let savedPath = '';
+    let newLotPath = ''; let newEvidencePaths: string[] = [];
     try {
-      const previousPath = form.screenshot_path;
-      if (screenshotRemoved) {
-        if (previousPath) deleteScreenshot(previousPath);
-      } else if (screenshotFile) {
-        if (previousPath) deleteScreenshot(previousPath);
-        savedPath = await saveScreenshot(screenshotFile);
-      }
-
+      if (screenshotRemoved && form.screenshot_path) deleteScreenshot(form.screenshot_path);
+      if (screenshotFile) { if (form.screenshot_path) deleteScreenshot(form.screenshot_path); newLotPath = await saveScreenshot(screenshotFile); }
+      const previousEvidencePaths = form.evidence_paths.length ? form.evidence_paths : (form.evidence_path ? [form.evidence_path] : []);
+      if (evidenceRemoved) previousEvidencePaths.forEach(deleteEvidence);
+      if (evidenceFiles.length) { previousEvidencePaths.forEach(deleteEvidence); newEvidencePaths = await Promise.all(evidenceFiles.map(saveEvidence)); }
+      const evidencePaths = evidenceRemoved ? [] : (newEvidencePaths.length ? newEvidencePaths : previousEvidencePaths);
       const payload = {
-        platform: 'AliExpress',
-        shop_name: 'AliExpress',
-        seller_name: form.seller_name.trim(),
-        item_name: form.item_name.trim(),
-        screenshot_path: screenshotRemoved ? '' : savedPath || form.screenshot_path,
-        recipient_full_name: form.recipient_full_name.trim(),
-        recipient_phone: form.recipient_phone.trim(),
-        recipient_address: form.recipient_address.trim(),
-        payment_method: 'Карта',
-        hung_amount: Number(form.hung_amount) || 0,
-        sent_amount: Number(form.sent_amount) || 0,
-        arrived_amount: Number(form.arrived_amount) || 0,
-        hung_at: toIsoValue(form.hung_at),
-        sent_at: toIsoValue(form.sent_at),
-        arrived_at: toIsoValue(form.arrived_at),
-        refund_method: form.refund_method.trim(),
-        status: form.status,
+        platform: 'AliExpress', shop_name: 'AliExpress', seller_name: form.seller_name.trim(), item_name: form.item_name.trim(),
+        screenshot_path: screenshotRemoved ? '' : newLotPath || form.screenshot_path,
+        recipient_first_name: form.recipient_first_name.trim(), recipient_last_name: form.recipient_last_name.trim(),
+        recipient_phone: form.recipient_phone.trim(), recipient_email: form.recipient_email.trim(), recipient_address: form.recipient_address.trim(), recipient_zip: form.recipient_zip.trim(),
+        payment_method: 'Карта', hung_amount: Number(form.hung_amount) || 0, hung_currency: form.hung_currency, sent_amount: 0, sent_currency: form.hung_currency,
+        hung_at: toIsoValue(form.hung_at), sent_at: toIsoValue(form.sent_at), warmup_amount: Number(form.warmup_amount) || 0, warmup_currency: form.warmup_currency,
+        warmup_units: Number(form.warmup_units) || 0, warmup_at: toIsoValue(form.warmup_at), refund_method: form.refund_method, refund_reason: form.refund_reason.trim(),
+        evidence_path: evidencePaths[0] ?? '', evidence_paths: evidencePaths, evidence_caption: form.evidence_caption.trim(), arbitration_amount: Number(form.arbitration_amount) || 0, status: form.status,
       };
-
-      if (editingId) updateShop(editingId, payload);
-      else addShop(payload);
-
-      setShops(listShops());
-      setSaving(false);
-      closeModal();
+      if (editingId) updateShop(editingId, payload); else addShop(payload);
+      setShops(listShops()); closeModal();
     } catch (cause) {
-      console.error('shop save failed', cause);
-      if (savedPath) deleteScreenshot(savedPath);
-      setSaving(false);
+      console.error('shop save failed', cause); if (newLotPath) deleteScreenshot(newLotPath); newEvidencePaths.forEach(deleteEvidence);
       setError('Не удалось сохранить запись. Проверьте данные и попробуйте ещё раз.');
-    }
-  }
-
-  function handleDelete(shop: Shop) {
-    deleteShop(shop.id);
-    setShops(listShops());
+    } finally { setSaving(false); }
   }
 
   return (
-    <div className="min-h-screen bg-neutral-100 text-neutral-900">
-      <header className="border-b border-neutral-200 bg-white">
-        <div className="mx-auto flex max-w-[1500px] flex-wrap items-center justify-between gap-4 px-4 py-5 sm:px-6">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#ff4b2b] text-white shadow-sm">
-              <ShoppingBag size={21} />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-xl font-semibold tracking-tight">AliExpress tracker</h1>
-                <span className="rounded-full bg-orange-50 px-2.5 py-1 text-xs font-semibold text-orange-700 ring-1 ring-orange-200">ALIEXPRESS</span>
+    <div className={darkMode ? 'dark' : ''}>
+      <div className="min-h-screen bg-neutral-100 text-neutral-900 transition-colors duration-500 dark:bg-neutral-950 dark:text-neutral-100">
+        <header className="border-b border-neutral-200 bg-white transition-colors duration-500 dark:border-neutral-800 dark:bg-neutral-900">
+          <div className="mx-auto flex max-w-[1500px] flex-wrap items-center justify-between gap-4 px-4 py-5 sm:px-6">
+            <h1 className="text-xl font-semibold tracking-tight">AliExpress tracker</h1>
+            <div className="flex items-center gap-2">
+              <div className="relative">
+                <button onClick={() => setRateOpen((open) => !open)} className="rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-sm font-semibold text-neutral-700 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-sky-300 hover:bg-sky-50 active:scale-95 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700">$1 = ₴{exchangeRate.toFixed(2)}</button>
+                {rateOpen && <div className="absolute right-0 top-full z-20 mt-2 w-56 rounded-2xl border border-neutral-200 bg-white p-3 shadow-xl dark:border-neutral-700 dark:bg-neutral-800"><label className="block text-xs font-semibold text-neutral-500 dark:text-neutral-300">Курс доллара к гривне</label><input type="number" min="0.01" step="0.01" value={exchangeRate} onChange={(event) => setExchangeRate(Number(event.target.value) || 0)} className={fieldClassName()} /></div>}
               </div>
-              <p className="mt-0.5 text-sm text-neutral-500">Заказы, продавцы и полный путь доставки</p>
+              <button onClick={() => setDarkMode((mode) => !mode)} aria-label="Переключить тему" className="relative h-9 w-16 rounded-full bg-neutral-200 p-1 transition-colors duration-300 hover:bg-neutral-300 dark:bg-neutral-700"><span className={`flex h-7 w-7 items-center justify-center rounded-full bg-white text-neutral-700 shadow-sm transition-transform duration-300 ${darkMode ? 'translate-x-7' : ''}`}>{darkMode ? <Moon size={14} /> : <Sun size={14} />}</span></button>
+              <button onClick={openAdd} className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition duration-200 hover:-translate-y-0.5 hover:bg-emerald-700 active:scale-95"><Plus size={18} />Добавить заказ</button>
             </div>
           </div>
-          <button onClick={openAdd} className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 active:scale-[.98]">
-            <Plus size={18} />
-            Добавить заказ
-          </button>
-        </div>
-      </header>
+        </header>
 
-      <main className="mx-auto max-w-[1500px] space-y-6 px-4 py-6 sm:px-6">
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <SummaryCard icon={<Store size={15} />} label="Всего заказов" value={String(shops.length)} />
-          <SummaryCard icon={<Inbox size={15} />} label="Повесил на карту" value={`$${money(totals.hung)}`} tone="amber" />
-          <SummaryCard icon={<Send size={15} />} label="Отправлено" value={`$${money(totals.sent)}`} tone="sky" />
-          <SummaryCard icon={<PackageCheck size={15} />} label="Доехало" value={`$${money(totals.arrived)}`} tone="emerald" />
-        </div>
-
-        {error && <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
-
-        <section className="overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-[0_8px_30px_rgba(0,0,0,.03)]">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-200 px-4 py-4 sm:px-5">
-            <div>
-              <h2 className="font-semibold">Все заказы</h2>
-              <p className="mt-0.5 text-sm text-neutral-500">Оплата по умолчанию — банковская карта</p>
-            </div>
-            <div className="inline-flex items-center gap-2 rounded-lg bg-neutral-50 px-3 py-2 text-xs font-medium text-neutral-500 ring-1 ring-neutral-200">
-              <CalendarClock size={14} /> Время указано по местному времени
-            </div>
+        <main className="mx-auto max-w-[1500px] space-y-6 px-4 py-6 sm:px-6">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <SummaryCard icon={<Store size={15} />} label="Всего заказов" value={String(shops.length)} />
+            <SummaryCard icon={<Inbox size={15} />} label="Повесил" value={`₴${money(totals.hungUah)} / $${money(totals.hungUsd)}`} tone="amber" />
+            <SummaryCard icon={<Flame size={15} />} label="Прогрев" value={`₴${money(totals.warmupUah)} / $${money(totals.warmupUsd)}`} tone="sky" />
+            <SummaryCard icon={<Gavel size={15} />} label="Оборот" value={`₴${money(turnoverUah)} / $${money(turnoverUsd)}`} tone="rose" />
           </div>
+          {error && <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
+          <section className="overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-[0_8px_30px_rgba(0,0,0,.03)] transition-colors duration-500 dark:border-neutral-800 dark:bg-neutral-900">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-200 px-4 py-4 sm:px-5 dark:border-neutral-800"><h2 className="font-semibold">Все заказы</h2><div className="inline-flex items-center gap-2 rounded-lg bg-neutral-50 px-3 py-2 text-xs font-medium text-neutral-500 ring-1 ring-neutral-200 dark:bg-neutral-800 dark:ring-neutral-700"><CalendarClock size={14} /> Время по местному времени</div></div>
+            {shops.length === 0 ? <div className="flex flex-col items-center justify-center px-4 py-24 text-center"><div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-neutral-100 text-neutral-400 dark:bg-neutral-800"><ShoppingBag size={25} /></div><p className="font-medium">Пока нет заказов</p><p className="mt-1 text-sm text-neutral-400">Добавьте первый заказ с данными продавца и получателя</p></div> : <div className="overflow-x-auto"><table className="w-full min-w-[1280px] text-sm"><thead><tr className="border-b border-neutral-200 bg-neutral-50 text-left text-[11px] uppercase tracking-[.08em] text-neutral-500 dark:border-neutral-800 dark:bg-neutral-800">{['Площадка / продавец', 'Лот / скрин', 'Данные заказа', 'Повес', 'Время этапов', 'Прогрев', 'Рефаунд / арбитраж', 'Статус', 'Действия'].map((heading) => <th key={heading} className="px-4 py-3 font-semibold">{heading}</th>)}</tr></thead><tbody className="divide-y divide-neutral-100 dark:divide-neutral-800">{shops.map((shop) => <OrderRow key={shop.id} shop={shop} onEdit={() => openEdit(shop)} onDelete={() => { deleteShop(shop.id); setShops(listShops()); }} />)}</tbody></table></div>}
+          </section>
+        </main>
 
-          {shops.length === 0 ? (
-            <div className="flex flex-col items-center justify-center px-4 py-24 text-center">
-              <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-neutral-100 text-neutral-400"><ShoppingBag size={25} /></div>
-              <p className="font-medium text-neutral-700">Пока нет заказов</p>
-              <p className="mt-1 text-sm text-neutral-400">Добавьте первый заказ с данными продавца и получателя</p>
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[1280px] text-sm">
-                <thead>
-                  <tr className="border-b border-neutral-200 bg-neutral-50 text-left text-[11px] uppercase tracking-[.08em] text-neutral-500">
-                    <th className="px-4 py-3 font-semibold">Площадка / продавец</th>
-                    <th className="px-4 py-3 font-semibold">Предмет / скрин лота</th>
-                    <th className="px-4 py-3 font-semibold">Данные заказа</th>
-                    <th className="px-4 py-3 text-right font-semibold">Повесил</th>
-                    <th className="px-4 py-3 font-semibold">Время этапов</th>
-                    <th className="px-4 py-3 font-semibold">Доезд</th>
-                    <th className="px-4 py-3 font-semibold">Рефаунд</th>
-                    <th className="px-4 py-3 font-semibold">Статус</th>
-                    <th className="px-4 py-3 pr-6 text-right font-semibold">Действия</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-neutral-100">
-                  {shops.map((shop) => (
-                    <tr key={shop.id} className="align-top transition-colors hover:bg-neutral-50/70">
-                      <td className="px-4 py-4">
-                        <div className="flex items-start gap-2.5">
-                          <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-orange-50 text-orange-600"><Store size={15} /></div>
-                          <div>
-                            <div className="font-semibold text-orange-700">AliExpress</div>
-                            <div className="mt-1 max-w-[170px] truncate text-neutral-700" title={shop.seller_name}>{shop.seller_name || 'Продавец не указан'}</div>
-                            <div className="mt-1 text-xs text-neutral-400"><CreditCardLabel /></div>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="max-w-[230px] px-4 py-4">
-                        <div className="font-medium text-neutral-800">{shop.item_name || 'Предмет не указан'}</div>
-                        {shop.screenshot_path && getScreenshot(shop.screenshot_path) ? (
-                          <a href={getScreenshot(shop.screenshot_path)} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-2 text-xs font-medium text-sky-600 hover:text-sky-700">
-                            <img src={getScreenshot(shop.screenshot_path)} alt="Скриншот лота" className="h-11 w-14 rounded-lg border border-neutral-200 object-cover" />
-                            Открыть скрин <ExternalLink size={12} />
-                          </a>
-                        ) : <span className="mt-2 inline-flex items-center gap-1 text-xs text-neutral-400"><ImagePlus size={13} /> Скрина нет</span>}
-                      </td>
-                      <td className="max-w-[220px] px-4 py-4">
-                        <div className="flex items-start gap-2 text-neutral-700"><UserRound className="mt-0.5 shrink-0 text-neutral-400" size={14} /><span className="truncate" title={shop.recipient_full_name}>{shop.recipient_full_name || 'ФИО не указано'}</span></div>
-                        <div className="mt-1 flex items-start gap-2 text-xs text-neutral-500"><Phone className="mt-0.5 shrink-0" size={13} /><span>{shop.recipient_phone || 'Телефон не указан'}</span></div>
-                        <div className="mt-1 flex items-start gap-2 text-xs text-neutral-500"><MapPin className="mt-0.5 shrink-0" size={13} /><span className="line-clamp-2" title={shop.recipient_address}>{shop.recipient_address || 'Адрес не указан'}</span></div>
-                      </td>
-                      <td className="px-4 py-4 text-right">
-                        <div className="font-semibold tabular-nums text-amber-600">${money(Number(shop.hung_amount))}</div>
-                        <div className="mt-1 text-xs text-neutral-400">Карта</div>
-                        <div className="mt-3 whitespace-nowrap text-xs text-sky-600">отправил ${money(Number(shop.sent_amount))}</div>
-                        <div className="mt-1 whitespace-nowrap text-xs text-emerald-600">доехал ${money(Number(shop.arrived_amount))}</div>
-                      </td>
-                      <td className="px-4 py-4">
-                        <div className="space-y-1.5 whitespace-nowrap text-xs text-neutral-600">
-                          <div className="flex items-center gap-1.5"><Clock3 size={13} className="text-amber-500" /> Повес: {formatDateTime(shop.hung_at)}</div>
-                          <div className="flex items-center gap-1.5"><Send size={13} className="text-sky-500" /> Отправка: {formatDateTime(shop.sent_at)}</div>
-                          <div className="flex items-center gap-1.5"><PackageCheck size={13} className="text-emerald-500" /> Приехал: {formatDateTime(shop.arrived_at)}</div>
-                        </div>
-                      </td>
-                      <td className="px-4 py-4">
-                        <div className="font-semibold text-neutral-700">{formatTravelTime(shop.hung_at, shop.arrived_at)}</div>
-                        <div className="mt-1 text-xs text-neutral-400">от повеса</div>
-                      </td>
-                      <td className="max-w-[150px] px-4 py-4"><span className="line-clamp-3 text-neutral-600">{shop.refund_method || 'Не указан'}</span></td>
-                      <td className="px-4 py-4"><span className={`inline-block rounded-full px-2.5 py-1 text-xs font-medium ring-1 ${statusStyles[shop.status] ?? 'bg-neutral-100 text-neutral-600 ring-neutral-200'}`}>{shop.status}</span></td>
-                      <td className="whitespace-nowrap px-4 py-4 pr-6 text-right">
-                        <button onClick={() => openEdit(shop)} className="rounded-lg p-2 text-neutral-400 transition-colors hover:bg-sky-50 hover:text-sky-600" title="Редактировать"><Pencil size={16} /></button>
-                        <button onClick={() => handleDelete(shop)} className="rounded-lg p-2 text-neutral-400 transition-colors hover:bg-rose-50 hover:text-rose-600" title="Удалить"><Trash2 size={16} /></button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-      </main>
-
-      {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
-          <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={closeModal} />
-          <form onSubmit={(event) => void handleSave(event)} className="relative max-h-[94vh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:max-w-2xl sm:rounded-3xl sm:p-7">
-            <div className="mb-6 flex items-start justify-between gap-4">
-              <div>
-                <div className="mb-2 inline-flex items-center gap-2 rounded-full bg-orange-50 px-2.5 py-1 text-xs font-semibold text-orange-700 ring-1 ring-orange-200"><ShoppingBag size={13} /> AliExpress</div>
-                <h2 className="text-xl font-semibold tracking-tight">{editingId ? 'Редактировать заказ' : 'Новый заказ'}</h2>
-                <p className="mt-1 text-sm text-neutral-500">Заполните карточку заказа и этапы доставки</p>
-              </div>
-              <button type="button" onClick={closeModal} className="rounded-xl p-2 text-neutral-400 transition hover:bg-neutral-100 hover:text-neutral-700"><X size={19} /></button>
-            </div>
-
-            <div className="space-y-5">
-              <FormSection title="Продавец и лот">
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <TextField label="Название шопа" value="AliExpress" readOnly />
-                  <TextField label="Название продавца" value={form.seller_name} onChange={(value) => setForm({ ...form, seller_name: value })} placeholder="Например, Best Store" required />
-                </div>
-                <TextField label="Что за предмет" value={form.item_name} onChange={(value) => setForm({ ...form, item_name: value })} placeholder="Название или краткое описание товара" required />
-                <div>
-                  <span className="text-sm font-medium text-neutral-700">Скрин лота</span>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-3">
-                    <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-neutral-300 px-4 py-3 text-sm font-medium text-neutral-600 transition hover:border-emerald-400 hover:bg-emerald-50 hover:text-emerald-700">
-                      <Upload size={17} />
-                      {screenshotFile ? 'Заменить скрин' : 'Загрузить скрин'}
-                      <input type="file" accept="image/jpeg,image/png,image/webp" onChange={handleScreenshotChange} className="sr-only" />
-                    </label>
-                    <span className="text-xs text-neutral-400">JPG, PNG или WEBP до 10 МБ</span>
-                    {screenshotPreview && <img src={screenshotPreview} alt="Предпросмотр скрина лота" className="h-14 w-20 rounded-lg border border-neutral-200 object-cover" />}
-                    {form.screenshot_path && !screenshotRemoved && !screenshotFile && <button type="button" onClick={() => { setScreenshotRemoved(true); setScreenshotPreview(''); }} className="text-xs font-medium text-rose-600 hover:text-rose-700">Удалить скрин</button>}
-                  </div>
-                </div>
-              </FormSection>
-
-              <FormSection title="Данные получателя">
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <TextField label="ФИО" value={form.recipient_full_name} onChange={(value) => setForm({ ...form, recipient_full_name: value })} placeholder="Фамилия Имя Отчество" />
-                  <TextField label="Номер телефона" value={form.recipient_phone} onChange={(value) => setForm({ ...form, recipient_phone: value })} placeholder="+7 ..." type="tel" />
-                </div>
-                <TextAreaField label="Адрес доставки" value={form.recipient_address} onChange={(value) => setForm({ ...form, recipient_address: value })} placeholder="Страна, город, улица, дом, квартира" />
-              </FormSection>
-
-              <FormSection title="Суммы и время">
-                <div className="grid gap-4 sm:grid-cols-3">
-                  <TextField label="Повесил ($)" value={form.hung_amount} onChange={(value) => setForm({ ...form, hung_amount: value })} placeholder="0.00" type="number" min="0" step="0.01" />
-                  <TextField label="Отправил ($)" value={form.sent_amount} onChange={(value) => setForm({ ...form, sent_amount: value })} placeholder="0.00" type="number" min="0" step="0.01" />
-                  <TextField label="Доехал ($)" value={form.arrived_amount} onChange={(value) => setForm({ ...form, arrived_amount: value })} placeholder="0.00" type="number" min="0" step="0.01" />
-                </div>
-                <div className="grid gap-4 sm:grid-cols-3">
-                  <TextField label="Во сколько повесил" value={form.hung_at} onChange={(value) => setForm({ ...form, hung_at: value })} type="datetime-local" />
-                  <TextField label="Во сколько отправил" value={form.sent_at} onChange={(value) => setForm({ ...form, sent_at: value })} type="datetime-local" />
-                  <TextField label="Во сколько приехал" value={form.arrived_at} onChange={(value) => setForm({ ...form, arrived_at: value })} type="datetime-local" />
-                </div>
-              </FormSection>
-
-              <FormSection title="Рефаунд и статус">
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <TextField label="Метод рефаунда" value={form.refund_method} onChange={(value) => setForm({ ...form, refund_method: value })} placeholder="Напишите свой способ" />
-                  <label className="block"><span className="text-sm font-medium text-neutral-700">Статус</span><select value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value })} className={fieldClassName()}>{STATUSES.map((status) => <option key={status}>{status}</option>)}</select></label>
-                </div>
-                <div className="flex items-center gap-2 rounded-xl bg-neutral-50 px-3 py-2.5 text-sm text-neutral-600"><Wallet size={16} className="text-emerald-600" /> Все повесы отмечаются как оплаченные банковской картой</div>
-              </FormSection>
-            </div>
-
-            <div className="mt-7 flex gap-3 border-t border-neutral-100 pt-5">
-              <button type="button" onClick={closeModal} className="flex-1 rounded-xl border border-neutral-300 px-4 py-3 text-sm font-semibold text-neutral-700 transition hover:bg-neutral-50">Отмена</button>
-              <button type="submit" disabled={saving || !form.seller_name.trim() || !form.item_name.trim()} className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50">{saving && <Loader2 size={17} className="animate-spin" />}{editingId ? 'Сохранить изменения' : 'Добавить заказ'}</button>
-            </div>
-          </form>
-        </div>
-      )}
+        {modalOpen && <OrderModal form={form} setForm={setForm} editingId={editingId} saving={saving} screenshotPreview={screenshotPreview} screenshotFile={screenshotFile} evidencePreviews={evidencePreviews} evidenceFiles={evidenceFiles} onImageChange={handleImageChange} onClose={closeModal} onSave={handleSave} onPhoneChange={(value) => setForm({ ...form, recipient_phone: extractPhone(value) })} />}
+      </div>
     </div>
   );
 }
 
-function SummaryCard({ icon, label, value, tone = 'neutral' }: { icon: React.ReactNode; label: string; value: string; tone?: 'neutral' | 'amber' | 'sky' | 'emerald' }) {
-  const colors = { neutral: 'text-neutral-900', amber: 'text-amber-600', sky: 'text-sky-600', emerald: 'text-emerald-600' };
-  return <div className="rounded-2xl border border-neutral-200 bg-white p-4 shadow-[0_8px_30px_rgba(0,0,0,.02)]"><div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[.06em] text-neutral-500">{icon}{label}</div><p className={`mt-2 text-xl font-semibold tabular-nums sm:text-2xl ${colors[tone]}`}>{value}</p></div>;
+function OrderRow({ shop, onEdit, onDelete }: { shop: Shop; onEdit: () => void; onDelete: () => void }) {
+  const paths = shop.evidence_paths ?? (shop.evidence_path ? [shop.evidence_path] : []);
+  return <tr className="align-top transition-colors duration-200 hover:bg-neutral-50 dark:hover:bg-neutral-800/60">
+    <td className="px-4 py-4"><div className="flex items-start gap-2.5"><div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-orange-50 text-orange-600"><Store size={15} /></div><div><div className="font-semibold text-orange-700">Площадка AliExpress</div><div className="mt-1 max-w-[170px] truncate">{shop.seller_name || 'Продавец не указан'}</div></div></div></td>
+    <td className="max-w-[230px] px-4 py-4"><div className="font-medium">{shop.item_name || 'Лот не указан'}</div>{shop.screenshot_path && getScreenshot(shop.screenshot_path) ? <a href={getScreenshot(shop.screenshot_path)} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-2 text-xs font-medium text-sky-600"><img src={getScreenshot(shop.screenshot_path)} alt="Скриншот лота" className="h-11 w-14 rounded-lg border object-cover" />Открыть скрин <ExternalLink size={12} /></a> : <span className="mt-2 inline-flex items-center gap-1 text-xs text-neutral-400"><ImagePlus size={13} /> Скрина нет</span>}</td>
+    <td className="max-w-[240px] px-4 py-4"><div className="flex items-start gap-2"><UserRound className="mt-0.5 shrink-0 text-neutral-400" size={14} /><span className="truncate">{[shop.recipient_last_name, shop.recipient_first_name].filter(Boolean).join(' ') || 'ФИО не указано'}</span></div><div className="mt-1 flex items-start gap-2 text-xs text-neutral-500"><Phone size={13} /><span>{shop.recipient_phone ? formatPhone(shop.recipient_phone) : 'Телефон не указан'}</span></div>{shop.recipient_email && <div className="mt-1 truncate text-xs text-neutral-500">{shop.recipient_email}</div>}<div className="mt-1 flex items-start gap-2 text-xs text-neutral-500"><MapPin size={13} /><span className="line-clamp-2">{shop.recipient_address || 'Адрес не указан'}</span></div>{shop.recipient_zip && <div className="mt-1 text-xs text-neutral-400">Индекс: {shop.recipient_zip}</div>}</td>
+    <td className="px-4 py-4 text-right"><div className="font-semibold text-amber-600">{currencySymbol(shop.hung_currency)}{money(Number(shop.hung_amount))}</div></td>
+    <td className="px-4 py-4"><div className="space-y-1.5 whitespace-nowrap text-xs text-neutral-600 dark:text-neutral-300"><div className="flex items-center gap-1.5"><Clock3 size={13} /> Повес: {formatDateTime(shop.hung_at)}</div><div className="flex items-center gap-1.5"><Send size={13} /> Отправка: {formatDateTime(shop.sent_at)}</div><div className="flex items-center gap-1.5"><Flame size={13} /> Прогрев: {formatDateTime(shop.warmup_at)}</div></div></td>
+    <td className="px-4 py-4"><div className="font-semibold">{shop.warmup_units ? `${shop.warmup_units} ед.` : '—'}</div><div className="mt-1 text-xs text-orange-600">{currencySymbol(shop.warmup_currency)}{money(Number(shop.warmup_amount))}</div></td>
+    <td className="max-w-[180px] px-4 py-4"><div className="line-clamp-2 text-neutral-600 dark:text-neutral-300">{shop.refund_method || 'Не указан'}</div>{shop.refund_reason && <div className="mt-1 text-xs text-neutral-400">{shop.refund_reason}</div>}{paths[0] && getEvidence(paths[0]) && <a href={getEvidence(paths[0])} target="_blank" rel="noreferrer" className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-medium text-rose-600"><img src={getEvidence(paths[0])} alt="Доказательства" className="h-10 w-12 rounded border object-cover" />{paths.length > 1 ? `${paths.length} скрина` : 'Скрин'}</a>}{shop.arbitration_amount > 0 && <div className="mt-1.5 font-semibold text-rose-600">₴{money(Number(shop.arbitration_amount))}</div>}</td>
+    <td className="px-4 py-4"><span className={`inline-block rounded-full px-2.5 py-1 text-xs font-medium ring-1 ${statusStyles[shop.status] ?? 'bg-neutral-100 text-neutral-600 ring-neutral-200'}`}>{shop.status}</span></td>
+    <td className="whitespace-nowrap px-4 py-4 text-right"><button onClick={onEdit} className="rounded-lg p-2 text-neutral-400 transition duration-200 hover:-translate-y-0.5 hover:bg-sky-50 hover:text-sky-600 active:scale-90"><Pencil size={16} /></button><button onClick={onDelete} className="rounded-lg p-2 text-neutral-400 transition duration-200 hover:-translate-y-0.5 hover:bg-rose-50 hover:text-rose-600 active:scale-90"><Trash2 size={16} /></button></td>
+  </tr>;
 }
 
-function FormSection({ title, children }: { title: string; children: React.ReactNode }) {
-  return <section className="space-y-4 rounded-2xl border border-neutral-200 bg-neutral-50/70 p-4 sm:p-5"><h3 className="text-sm font-semibold text-neutral-900">{title}</h3>{children}</section>;
+function OrderModal({ form, setForm, editingId, saving, screenshotPreview, screenshotFile, evidencePreviews, evidenceFiles, onImageChange, onClose, onSave, onPhoneChange }: { form: FormState; setForm: (form: FormState) => void; editingId: string | null; saving: boolean; screenshotPreview: string; screenshotFile: File | null; evidencePreviews: string[]; evidenceFiles: File[]; onImageChange: (event: ChangeEvent<HTMLInputElement>, kind: 'lot' | 'evidence') => void; onClose: () => void; onSave: (event: FormEvent<HTMLFormElement>) => void; onPhoneChange: (value: string) => void }) {
+  const update = (key: keyof FormState, value: string) => setForm({ ...form, [key]: value });
+  const hasRefundEvidence = form.refund_method === 'Полный рефаунд' || form.refund_method === 'Частичный рефаунд' || form.refund_method === 'Отказ от рефаунда';
+  return <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"><div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} /><form onSubmit={onSave} className="relative max-h-[94vh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl dark:bg-neutral-900 sm:max-w-2xl sm:rounded-3xl sm:p-7"><div className="mb-6 flex items-start justify-between"><div><div className="mb-2 text-xs font-semibold text-orange-600">Площадка AliExpress</div><h2 className="text-xl font-semibold">{editingId ? 'Редактировать заказ' : 'Новый заказ'}</h2></div><button type="button" onClick={onClose} className="rounded-xl p-2 text-neutral-400 transition hover:bg-neutral-100 dark:hover:bg-neutral-800"><X size={19} /></button></div>
+    <div className="space-y-5"><FormSection title="Продавец и лот"><div className="grid gap-4 sm:grid-cols-2"><TextField label="Площадка" value="AliExpress" readOnly /><TextField label="Название продавца" value={form.seller_name} onChange={(value) => update('seller_name', value)} required placeholder="Например, Best Store" /></div><TextField label="Название лота" value={form.item_name} onChange={(value) => update('item_name', value)} required placeholder="Название или описание товара" /><UploadField label="Скрин лота" multiple={false} preview={screenshotPreview} fileCount={screenshotFile ? 1 : 0} onChange={(event) => onImageChange(event, 'lot')} /></FormSection>
+      <FormSection title="Данные аккаунта и получателя"><div className="grid gap-4 sm:grid-cols-2"><TextField label="First Name" value={form.recipient_first_name} onChange={(value) => update('recipient_first_name', value)} placeholder="Имя" /><TextField label="Second Name" value={form.recipient_last_name} onChange={(value) => update('recipient_last_name', value)} placeholder="Фамилия" /></div><TextField label="Gmail аккаунта" type="email" value={form.recipient_email} onChange={(value) => update('recipient_email', value)} placeholder="example@gmail.com" /><label className="block"><span className="text-sm font-medium">Номер телефона</span><input type="tel" value={form.recipient_phone ? `+380 ${formatPhone(form.recipient_phone).replace('+380 ', '')}` : ''} onChange={(event) => onPhoneChange(event.target.value)} placeholder="+380 XX XXX XX XX" className={fieldClassName()} inputMode="numeric" /><span className="mt-1 block text-xs text-neutral-400">+380 фиксировано, X — фантомный placeholder</span></label><div className="grid gap-4 sm:grid-cols-3"><div className="sm:col-span-2"><TextField label="Адрес доставки" value={form.recipient_address} onChange={(value) => update('recipient_address', value)} placeholder="Страна, город, улица, дом, квартира" /></div><TextField label="Почтовый индекс" value={form.recipient_zip} onChange={(value) => update('recipient_zip', value)} placeholder="01001" /></div></FormSection>
+      <FormSection title="Суммы и время"><div className="grid gap-4 sm:grid-cols-2"><MoneyField label="Повесил" amount={form.hung_amount} currency={form.hung_currency} onAmount={(value) => update('hung_amount', value)} onCurrency={(value) => update('hung_currency', value)} /><TextField label="Во сколько повесил" type="datetime-local" value={form.hung_at} onChange={(value) => update('hung_at', value)} /></div><div className="grid gap-4 sm:grid-cols-2"><MoneyField label="Прогрев" amount={form.warmup_amount} currency={form.warmup_currency} onAmount={(value) => update('warmup_amount', value)} onCurrency={(value) => update('warmup_currency', value)} /><TextField label="Единиц прогрева" type="number" min="0" step="1" value={form.warmup_units} onChange={(value) => update('warmup_units', value)} placeholder="0" /></div><div className="grid gap-4 sm:grid-cols-2"><TextField label="Во сколько отправил" type="datetime-local" value={form.sent_at} onChange={(value) => update('sent_at', value)} /><TextField label="Во сколько прогрев" type="datetime-local" value={form.warmup_at} onChange={(value) => update('warmup_at', value)} /></div></FormSection>
+      <FormSection title="Рефаунд и арбитраж"><label className="block"><span className="text-sm font-medium">Тип рефаунда</span><select value={form.refund_method} onChange={(event) => update('refund_method', event.target.value)} className={fieldClassName()}>{REFUND_METHODS.map((method) => <option key={method}>{method}</option>)}</select></label>{form.refund_method === 'Отказ от рефаунда' && <TextField label="Почему отказ от рефаунда" value={form.refund_reason} onChange={(value) => update('refund_reason', value)} required placeholder="Опишите причину отказа" />}<UploadField label={`Скрины доказательств — ${form.refund_method.toLowerCase()}`} multiple preview={evidencePreviews[0] ?? ''} fileCount={evidenceFiles.length || form.evidence_paths.length} onChange={(event) => onImageChange(event, 'evidence')} /><TextField label="Подпись к скринам" value={form.evidence_caption} onChange={(value) => update('evidence_caption', value)} placeholder="Например, переписка с продавцом" /><TextField label="Конечная сумма решения арбитража (₴)" type="number" min="0" step="0.01" value={form.arbitration_amount} onChange={(value) => update('arbitration_amount', value)} placeholder="0.00" /><label className="block"><span className="text-sm font-medium">Статус</span><select value={form.status} onChange={(event) => update('status', event.target.value)} className={fieldClassName()}>{STATUSES.map((status) => <option key={status}>{status}</option>)}</select></label>{!hasRefundEvidence && null}</FormSection></div>
+    <div className="mt-7 flex gap-3 border-t border-neutral-100 pt-5 dark:border-neutral-800"><button type="button" onClick={onClose} className="flex-1 rounded-xl border border-neutral-300 px-4 py-3 text-sm font-semibold transition hover:bg-neutral-50 active:scale-95 dark:border-neutral-700 dark:hover:bg-neutral-800">Отмена</button><button type="submit" disabled={saving || !form.seller_name.trim() || !form.item_name.trim()} className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white transition duration-200 hover:-translate-y-0.5 hover:bg-emerald-700 active:scale-95 disabled:opacity-50">{saving && <Loader2 size={17} className="animate-spin" />}{editingId ? 'Сохранить изменения' : 'Добавить заказ'}</button></div></form></div>;
 }
 
-function TextField({ label, value, onChange, placeholder, type = 'text', readOnly = false, required = false, min, step }: { label: string; value: string; onChange?: (value: string) => void; placeholder?: string; type?: string; readOnly?: boolean; required?: boolean; min?: string; step?: string }) {
-  return <label className="block"><span className="text-sm font-medium text-neutral-700">{label}</span><input type={type} required={required} readOnly={readOnly} min={min} step={step} value={value} onChange={(event) => onChange?.(event.target.value)} placeholder={placeholder} className={`${fieldClassName()} ${readOnly ? 'bg-neutral-100 text-neutral-500' : ''}`} /></label>;
+function UploadField({ label, multiple, preview, fileCount, onChange }: { label: string; multiple: boolean; preview: string; fileCount: number; onChange: (event: ChangeEvent<HTMLInputElement>) => void }) {
+  return <div><span className="text-sm font-medium">{label}</span><div className="mt-1.5 flex flex-wrap items-center gap-3"><label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-neutral-300 px-4 py-3 text-sm font-medium transition hover:border-emerald-400 hover:bg-emerald-50 active:scale-95 dark:border-neutral-600 dark:hover:bg-neutral-800"><Upload size={17} />{fileCount ? `Выбрано скринов: ${fileCount}` : 'Загрузить скрины'}<input type="file" multiple={multiple} accept="image/jpeg,image/png,image/webp" onChange={onChange} className="sr-only" /></label><span className="text-xs text-neutral-400">JPG, PNG, WEBP до 10 МБ</span>{preview && <img src={preview} alt="Предпросмотр" className="h-14 w-20 rounded-lg border object-cover" />}</div></div>;
 }
 
-function TextAreaField({ label, value, onChange, placeholder }: { label: string; value: string; onChange: (value: string) => void; placeholder?: string }) {
-  return <label className="block"><span className="text-sm font-medium text-neutral-700">{label}</span><textarea value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} rows={2} className={`${fieldClassName()} resize-none`} /></label>;
+function MoneyField({ label, amount, currency, onAmount, onCurrency }: { label: string; amount: string; currency: string; onAmount: (value: string) => void; onCurrency: (value: string) => void }) {
+  return <label className="block"><span className="text-sm font-medium">{label}</span><div className="mt-1 flex gap-2"><input type="number" min="0" step="0.01" value={amount} onChange={(event) => onAmount(event.target.value)} placeholder="0.00" className={fieldClassName()} /><select value={currency} onChange={(event) => onCurrency(event.target.value)} className={`${fieldClassName()} w-28 shrink-0`}>{CURRENCIES.map((value) => <option key={value}>{value}</option>)}</select></div></label>;
 }
 
-function CreditCardLabel() {
-  return <span>Оплата: карта</span>;
-}
+function FormSection({ title, children }: { title: string; children: ReactNode }) { return <section className="space-y-4 rounded-2xl border border-neutral-200 bg-neutral-50/70 p-4 dark:border-neutral-800 dark:bg-neutral-800/60 sm:p-5"><h3 className="text-sm font-semibold">{title}</h3>{children}</section>; }
+function TextField({ label, value, onChange, placeholder, type = 'text', readOnly = false, required = false, min, step }: { label: string; value: string; onChange?: (value: string) => void; placeholder?: string; type?: string; readOnly?: boolean; required?: boolean; min?: string; step?: string }) { return <label className="block"><span className="text-sm font-medium">{label}</span><input type={type} required={required} readOnly={readOnly} min={min} step={step} value={value} onChange={(event) => onChange?.(event.target.value)} placeholder={placeholder} className={`${fieldClassName()} ${readOnly ? 'bg-neutral-100 text-neutral-500 dark:bg-neutral-800' : ''}`} /></label>; }
+function SummaryCard({ icon, label, value, tone = 'neutral' }: { icon: ReactNode; label: string; value: string; tone?: 'neutral' | 'amber' | 'sky' | 'rose' }) { const colors = { neutral: 'text-neutral-900 dark:text-neutral-100', amber: 'text-amber-600', sky: 'text-sky-600', rose: 'text-rose-600' }; return <div className="rounded-2xl border border-neutral-200 bg-white p-4 shadow-[0_8px_30px_rgba(0,0,0,.02)] transition duration-300 hover:-translate-y-1 dark:border-neutral-800 dark:bg-neutral-900"><div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[.06em] text-neutral-500">{icon}{label}</div><p className={`mt-2 text-xl font-semibold tabular-nums sm:text-2xl ${colors[tone]}`}>{value}</p></div>; }

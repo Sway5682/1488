@@ -1,5 +1,6 @@
 const STORAGE_KEY = 'aliexpress-tracker:shops';
 const SCREENSHOT_KEY_PREFIX = 'aliexpress-tracker:screenshot:';
+const EVIDENCE_KEY_PREFIX = 'aliexpress-tracker:evidence:';
 
 export interface Shop {
   id: string;
@@ -8,17 +9,29 @@ export interface Shop {
   seller_name: string;
   item_name: string;
   screenshot_path: string;
-  recipient_full_name: string;
+  recipient_first_name: string;
+  recipient_last_name: string;
   recipient_phone: string;
+  recipient_email: string;
   recipient_address: string;
+  recipient_zip: string;
   payment_method: string;
   hung_amount: number;
+  hung_currency: string;
   sent_amount: number;
-  arrived_amount: number;
+  sent_currency: string;
   hung_at: string | null;
   sent_at: string | null;
-  arrived_at: string | null;
+  warmup_amount: number;
+  warmup_currency: string;
+  warmup_units: number;
+  warmup_at: string | null;
   refund_method: string;
+  refund_reason: string;
+  evidence_path: string;
+  evidence_paths: string[];
+  evidence_caption: string;
+  arbitration_amount: number;
   status: string;
   created_at: string;
 }
@@ -28,7 +41,25 @@ function readShops(): Shop[] {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as Shop[]) : [];
+    if (!Array.isArray(parsed)) return [];
+    return (parsed as Shop[]).map((shop) => ({
+      ...shop,
+      recipient_first_name: shop.recipient_first_name ?? (shop as Shop & { recipient_full_name?: string }).recipient_full_name ?? '',
+      recipient_last_name: shop.recipient_last_name ?? '',
+      recipient_zip: shop.recipient_zip ?? '',
+      recipient_email: shop.recipient_email ?? '',
+      hung_currency: shop.hung_currency ?? 'UAH',
+      sent_currency: shop.sent_currency ?? 'UAH',
+      warmup_amount: shop.warmup_amount ?? 0,
+      warmup_currency: shop.warmup_currency ?? 'UAH',
+      warmup_units: shop.warmup_units ?? 0,
+      warmup_at: shop.warmup_at ?? null,
+      refund_reason: shop.refund_reason ?? '',
+      evidence_path: shop.evidence_path ?? '',
+      evidence_paths: shop.evidence_paths ?? (shop.evidence_path ? [shop.evidence_path] : []),
+      evidence_caption: shop.evidence_caption ?? '',
+      arbitration_amount: shop.arbitration_amount ?? 0,
+    }));
   } catch {
     return [];
   }
@@ -61,16 +92,12 @@ export function updateShop(id: string, payload: Partial<Omit<Shop, 'id' | 'creat
 export function deleteShop(id: string): void {
   const shop = readShops().find((item) => item.id === id);
   if (shop?.screenshot_path) deleteScreenshot(shop.screenshot_path);
+  for (const path of shop?.evidence_paths ?? (shop?.evidence_path ? [shop.evidence_path] : [])) deleteEvidence(path);
   writeShops(readShops().filter((item) => item.id !== id));
 }
 
 export async function saveScreenshot(file: File): Promise<string> {
-  const dataUrl = await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-  });
+  const dataUrl = await fileToDataUrl(file);
   const path = crypto.randomUUID();
   localStorage.setItem(SCREENSHOT_KEY_PREFIX + path, dataUrl);
   return path;
@@ -88,6 +115,38 @@ export function deleteScreenshot(path: string): void {
   try {
     localStorage.removeItem(SCREENSHOT_KEY_PREFIX + path);
   } catch {
-    // ignore storage failures on cleanup
+    // ignore
   }
+}
+
+export async function saveEvidence(file: File): Promise<string> {
+  const dataUrl = await fileToDataUrl(file);
+  const path = crypto.randomUUID();
+  localStorage.setItem(EVIDENCE_KEY_PREFIX + path, dataUrl);
+  return path;
+}
+
+export function getEvidence(path: string): string {
+  try {
+    return localStorage.getItem(EVIDENCE_KEY_PREFIX + path) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function deleteEvidence(path: string): void {
+  try {
+    localStorage.removeItem(EVIDENCE_KEY_PREFIX + path);
+  } catch {
+    // ignore
+  }
+}
+
+async function fileToDataUrl(file: File): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
 }
