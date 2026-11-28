@@ -2,8 +2,9 @@
 
 ## Product intent & audience
 
-- Web application with app code, configuration, and database setup.
-- Specific purpose and audience not yet identified.
+- AliExpress order tracker web app.
+- Displays a header, summary cards, and an orders table.
+- Audience likely individuals or small operators tracking AliExpress orders.
 
 ## Brand personality & voice
 
@@ -11,17 +12,19 @@
 
 ## Visual design & UX direction
 
-- Not enough context to infer.
+- Layout comprises a header, summary cards, and an orders table.
+- React + Vite frontend.
 
 ## Decisions, constraints & rationale
 
-- Project was reorganized: all files moved from a nested `project/` folder to the repository root; the empty `project/` folder was deleted.
-- Root previously contained placeholder/stub files (including an incomplete dependency list); these were overwritten by the real, complete versions from `project/`.
-- Dev server expects app files at the top-level (root) location — this was the rationale for flattening the structure.
-- Lock file from `project/` was the complete one; the root stub had an incomplete dependency list.
+- Backend/database: Supabase; connection via `.env` variables (Supabase URL + anon key) read by the browser app.
+- Stack confirmed: Vite + React, npm ecosystem.
+- Root-flattened structure (from prior `project/` move) remains in effect; dev server must run from root.
+- Blank/white preview was not a port-mapping issue — the dev server had started before the folder move and lost track of app files, so it served the shell without injecting env values, causing a startup crash. Fix: reinstall deps at root + restart/reopen preview tab.
 
 ## Open questions & assumptions
 
-- Tech stack details (framework, database type) not yet confirmed — presence of a lock file and dev server suggests a Node.js/npm ecosystem.
-- App purpose, features, and intended users are unknown.
-- Whether any additional scaffolding artifacts or config adjustments remain after the folder flatten is unverified.
+- Supabase schema, migrations, and auth model not yet inspected.
+- Full feature set beyond header, summary cards, and orders table is unknown.
+- Whether all config/scaffolding artifacts are correct post-flatten is assumed but not fully verified.
+- No explicit `.bolt/prompt` instructions exist; all context is inferred.
