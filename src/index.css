@@ -21,3 +21,130 @@ select,
 textarea {
   font: inherit;
 }
+
+input[type='number'] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
+}
+
+@keyframes modal-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes modal-panel-in {
+  from { opacity: 0; transform: translateY(18px) scale(.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes popover-in {
+  from { opacity: 0; transform: translateY(-6px) scale(.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.animate-modal-backdrop {
+  animation: modal-backdrop-in 220ms ease-out both;
+}
+
+.animate-modal-panel {
+  animation: modal-panel-in 280ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+.animate-popover {
+  transform-origin: top right;
+  animation: popover-in 180ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+.custom-scrollbar {
+  scrollbar-color: #a3a3a3 transparent;
+  scrollbar-width: thin;
+}
+
+.custom-scrollbar::-webkit-scrollbar {
+  width: 10px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+  margin: 12px 0;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+  background-color: #a3a3a3;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: #737373;
+}
+
+.dark .custom-scrollbar {
+  scrollbar-color: #525252 transparent;
+}
+
+.dark .custom-scrollbar::-webkit-scrollbar-thumb {
+  background-color: #525252;
+}
+
+.dark .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: #737373;
+}
+
+.table-scrollbar {
+  scrollbar-color: #a3a3a3 #f5f5f5;
+  scrollbar-width: thin;
+}
+
+.table-scrollbar::-webkit-scrollbar {
+  height: 11px;
+}
+
+.table-scrollbar::-webkit-scrollbar-track {
+  margin: 0 6px;
+  border-radius: 999px;
+  background: #f5f5f5;
+}
+
+.table-scrollbar::-webkit-scrollbar-thumb {
+  border: 3px solid #f5f5f5;
+  border-radius: 999px;
+  background: #a3a3a3;
+  transition: background-color 180ms ease;
+}
+
+.table-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #737373;
+}
+
+.dark .table-scrollbar {
+  scrollbar-color: #737373 #262626;
+}
+
+.dark .table-scrollbar::-webkit-scrollbar-track {
+  background: #262626;
+}
+
+.dark .table-scrollbar::-webkit-scrollbar-thumb {
+  border-color: #262626;
+  background: #737373;
+}
+
+.dark .table-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #a3a3a3;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-modal-backdrop,
+  .animate-modal-panel,
+  .animate-popover {
+    animation: none;
+  }
+}

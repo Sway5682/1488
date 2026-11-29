@@ -1,4 +1,5 @@
 const STORAGE_KEY = 'aliexpress-tracker:shops';
+const TRASH_STORAGE_KEY = 'aliexpress-tracker:trash';
 const SCREENSHOT_KEY_PREFIX = 'aliexpress-tracker:screenshot:';
 const EVIDENCE_KEY_PREFIX = 'aliexpress-tracker:evidence:';
 
@@ -36,41 +37,61 @@ export interface Shop {
   created_at: string;
 }
 
-function readShops(): Shop[] {
+function normalizeShops(parsed: unknown): Shop[] {
+  if (!Array.isArray(parsed)) return [];
+  return (parsed as Shop[]).map((shop) => ({
+    ...shop,
+    recipient_first_name: shop.recipient_first_name ?? (shop as Shop & { recipient_full_name?: string }).recipient_full_name ?? '',
+    recipient_last_name: shop.recipient_last_name ?? '',
+    recipient_zip: shop.recipient_zip ?? '',
+    recipient_email: shop.recipient_email ?? '',
+    hung_currency: shop.hung_currency ?? 'UAH',
+    sent_currency: shop.sent_currency ?? 'UAH',
+    warmup_amount: shop.warmup_amount ?? 0,
+    warmup_currency: shop.warmup_currency ?? 'UAH',
+    warmup_units: shop.warmup_units ?? 0,
+    warmup_at: shop.warmup_at ?? null,
+    refund_reason: shop.refund_reason ?? '',
+    evidence_path: shop.evidence_path ?? '',
+    evidence_paths: shop.evidence_paths ?? (shop.evidence_path ? [shop.evidence_path] : []),
+    evidence_caption: shop.evidence_caption ?? '',
+    arbitration_amount: shop.arbitration_amount ?? 0,
+  }));
+}
+
+function readStoredShops(key: string): Shop[] {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return (parsed as Shop[]).map((shop) => ({
-      ...shop,
-      recipient_first_name: shop.recipient_first_name ?? (shop as Shop & { recipient_full_name?: string }).recipient_full_name ?? '',
-      recipient_last_name: shop.recipient_last_name ?? '',
-      recipient_zip: shop.recipient_zip ?? '',
-      recipient_email: shop.recipient_email ?? '',
-      hung_currency: shop.hung_currency ?? 'UAH',
-      sent_currency: shop.sent_currency ?? 'UAH',
-      warmup_amount: shop.warmup_amount ?? 0,
-      warmup_currency: shop.warmup_currency ?? 'UAH',
-      warmup_units: shop.warmup_units ?? 0,
-      warmup_at: shop.warmup_at ?? null,
-      refund_reason: shop.refund_reason ?? '',
-      evidence_path: shop.evidence_path ?? '',
-      evidence_paths: shop.evidence_paths ?? (shop.evidence_path ? [shop.evidence_path] : []),
-      evidence_caption: shop.evidence_caption ?? '',
-      arbitration_amount: shop.arbitration_amount ?? 0,
-    }));
+    const raw = localStorage.getItem(key);
+    return raw ? normalizeShops(JSON.parse(raw)) : [];
   } catch {
     return [];
   }
+}
+
+function readShops(): Shop[] {
+  return readStoredShops(STORAGE_KEY);
+}
+
+function readTrash(): Shop[] {
+  return readStoredShops(TRASH_STORAGE_KEY);
 }
 
 function writeShops(shops: Shop[]) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(shops));
 }
 
+function writeTrash(shops: Shop[]) {
+  localStorage.setItem(TRASH_STORAGE_KEY, JSON.stringify(shops));
+}
+
 export function listShops(): Shop[] {
   return readShops().sort(
+    (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+  );
+}
+
+export function listTrash(): Shop[] {
+  return readTrash().sort(
     (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
   );
 }
@@ -90,10 +111,19 @@ export function updateShop(id: string, payload: Partial<Omit<Shop, 'id' | 'creat
 }
 
 export function deleteShop(id: string): void {
-  const shop = readShops().find((item) => item.id === id);
-  if (shop?.screenshot_path) deleteScreenshot(shop.screenshot_path);
-  for (const path of shop?.evidence_paths ?? (shop?.evidence_path ? [shop.evidence_path] : [])) deleteEvidence(path);
-  writeShops(readShops().filter((item) => item.id !== id));
+  const shops = readShops();
+  const shop = shops.find((item) => item.id === id);
+  if (!shop) return;
+  writeShops(shops.filter((item) => item.id !== id));
+  writeTrash([shop, ...readTrash().filter((item) => item.id !== id)]);
+}
+
+export function restoreShop(id: string): void {
+  const trash = readTrash();
+  const shop = trash.find((item) => item.id === id);
+  if (!shop) return;
+  writeTrash(trash.filter((item) => item.id !== id));
+  writeShops([shop, ...readShops().filter((item) => item.id !== id)]);
 }
 
 export async function saveScreenshot(file: File): Promise<string> {
