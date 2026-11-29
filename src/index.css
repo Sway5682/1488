@@ -48,6 +48,11 @@ input[type='number']::-webkit-outer-spin-button {
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
+@keyframes popover-out {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(-6px) scale(.98); }
+}
+
 .animate-modal-backdrop {
   animation: modal-backdrop-in 220ms ease-out both;
 }
@@ -56,9 +61,17 @@ input[type='number']::-webkit-outer-spin-button {
   animation: modal-panel-in 280ms cubic-bezier(.22, 1, .36, 1) both;
 }
 
-.animate-popover {
+.animate-popover-in,
+.animate-popover-out {
   transform-origin: top right;
+}
+
+.animate-popover-in {
   animation: popover-in 180ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+.animate-popover-out {
+  animation: popover-out 180ms cubic-bezier(.4, 0, 1, 1) both;
 }
 
 .custom-scrollbar {
@@ -144,7 +157,8 @@ input[type='number']::-webkit-outer-spin-button {
 @media (prefers-reduced-motion: reduce) {
   .animate-modal-backdrop,
   .animate-modal-panel,
-  .animate-popover {
+  .animate-popover-in,
+  .animate-popover-out {
     animation: none;
   }
 }
