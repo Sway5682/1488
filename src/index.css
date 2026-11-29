@@ -44,13 +44,13 @@ input[type='number']::-webkit-outer-spin-button {
 }
 
 @keyframes popover-in {
-  from { opacity: 0; transform: translateY(-6px) scale(.98); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 @keyframes popover-out {
-  from { opacity: 1; transform: translateY(0) scale(1); }
-  to { opacity: 0; transform: translateY(-6px) scale(.98); }
+  from { opacity: 1; }
+  to { opacity: 0; }
 }
 
 .animate-modal-backdrop {
@@ -67,11 +67,11 @@ input[type='number']::-webkit-outer-spin-button {
 }
 
 .animate-popover-in {
-  animation: popover-in 180ms cubic-bezier(.22, 1, .36, 1) both;
+  animation: popover-in 140ms ease-out both;
 }
 
 .animate-popover-out {
-  animation: popover-out 180ms cubic-bezier(.4, 0, 1, 1) both;
+  animation: popover-out 140ms ease-in both;
 }
 
 .custom-scrollbar {

@@ -27,6 +27,7 @@ export interface Shop {
   warmup_currency: string;
   warmup_units: number;
   warmup_at: string | null;
+  warmup_sent_at: string | null;
   refund_method: string;
   refund_reason: string;
   evidence_path: string;
@@ -51,6 +52,8 @@ function normalizeShops(parsed: unknown): Shop[] {
     warmup_currency: shop.warmup_currency ?? 'UAH',
     warmup_units: shop.warmup_units ?? 0,
     warmup_at: shop.warmup_at ?? null,
+    warmup_sent_at: shop.warmup_sent_at ?? null,
+    refund_method: shop.refund_method ?? '',
     refund_reason: shop.refund_reason ?? '',
     evidence_path: shop.evidence_path ?? '',
     evidence_paths: shop.evidence_paths ?? (shop.evidence_path ? [shop.evidence_path] : []),
