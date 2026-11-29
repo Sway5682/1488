@@ -154,11 +154,160 @@ input[type='number']::-webkit-outer-spin-button {
   background: #a3a3a3;
 }
 
+.refund-picker {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid #d4d4d4;
+  border-radius: 14px;
+  background: #fff;
+  padding: 11px 14px;
+  text-align: left;
+  color: #171717;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 3%);
+  transition: border-color 220ms ease, box-shadow 220ms ease, transform 220ms ease;
+}
+
+.refund-picker:hover {
+  border-color: #a3a3a3;
+  transform: translateY(-1px);
+}
+
+.refund-picker-open,
+.refund-picker:focus-visible {
+  border-color: #10b981;
+  outline: none;
+  box-shadow: 0 0 0 4px rgb(16 185 129 / 13%);
+}
+
+.dark .refund-picker {
+  border-color: #525252;
+  background: #171717;
+  color: #f5f5f5;
+}
+
+.dark .refund-picker:hover {
+  border-color: #737373;
+}
+
+.refund-options {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 8px);
+  right: 0;
+  left: 0;
+  max-height: 0;
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-6px) scale(.985);
+  transform-origin: top center;
+  box-shadow: 0 16px 36px rgb(0 0 0 / 12%);
+  transition: max-height 280ms cubic-bezier(.22, 1, .36, 1), opacity 180ms ease, transform 280ms cubic-bezier(.22, 1, .36, 1), border-color 180ms ease;
+}
+
+.refund-options-open {
+  max-height: 220px;
+  border-color: #e5e5e5;
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0) scale(1);
+}
+
+.dark .refund-options {
+  background: #262626;
+  box-shadow: 0 16px 36px rgb(0 0 0 / 35%);
+}
+
+.dark .refund-options-open {
+  border-color: #525252;
+}
+
+.refund-option {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 14px;
+  text-align: left;
+  font-size: .875rem;
+  color: #404040;
+  transition: background-color 160ms ease, color 160ms ease, padding-left 160ms ease;
+}
+
+.refund-option:hover,
+.refund-option-selected {
+  background: #ecfdf5;
+  color: #047857;
+  padding-left: 17px;
+}
+
+.dark .refund-option {
+  color: #d4d4d4;
+}
+
+.dark .refund-option:hover,
+.dark .refund-option-selected {
+  background: rgb(16 185 129 / 12%);
+  color: #6ee7b7;
+}
+
+.refund-option-dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border: 1px solid #a3a3a3;
+  border-radius: 999px;
+  transition: background-color 160ms ease, border-color 160ms ease, transform 160ms ease;
+}
+
+.refund-option-dot-selected {
+  border-color: #10b981;
+  background: #10b981;
+  box-shadow: 0 0 0 3px rgb(16 185 129 / 14%);
+  transform: scale(1.05);
+}
+
+.animated-reveal {
+  display: grid;
+  grid-template-rows: 0fr;
+  overflow: hidden;
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(-8px);
+  pointer-events: none;
+  transition: grid-template-rows 380ms cubic-bezier(.22, 1, .36, 1), opacity 220ms ease, transform 380ms cubic-bezier(.22, 1, .36, 1), visibility 0s linear 380ms;
+}
+
+.animated-reveal-open {
+  grid-template-rows: 1fr;
+  visibility: visible;
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+  transition-delay: 0s;
+}
+
+.animated-reveal-inner {
+  min-height: 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-modal-backdrop,
   .animate-modal-panel,
   .animate-popover-in,
-  .animate-popover-out {
+  .animate-popover-out,
+  .refund-picker,
+  .refund-options,
+  .refund-option,
+  .refund-option-dot,
+  .animated-reveal {
     animation: none;
+    transition: none;
   }
 }
