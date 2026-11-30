@@ -154,6 +154,183 @@ input[type='number']::-webkit-outer-spin-button {
   background: #a3a3a3;
 }
 
+.status-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.status-option {
+  display: flex;
+  min-height: 72px;
+  align-items: flex-start;
+  gap: 10px;
+  border: 1px solid #e5e5e5;
+  border-radius: 14px;
+  background: #fff;
+  padding: 12px;
+  color: #404040;
+  text-align: left;
+  transition: transform 180ms ease, border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
+}
+
+.status-option:hover:not(:disabled) {
+  border-color: #a3a3a3;
+  transform: translateY(-1px);
+}
+
+.status-option:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 4px rgb(16 185 129 / 13%);
+}
+
+.status-option:disabled {
+  cursor: not-allowed;
+  opacity: .46;
+}
+
+.status-option-icon {
+  display: flex;
+  height: 32px;
+  width: 32px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+}
+
+.status-option-active.status-option-selected {
+  border-color: #fbbf24;
+  background: #fffbeb;
+  color: #92400e;
+  box-shadow: 0 6px 18px rgb(245 158 11 / 12%);
+}
+
+.status-option-active .status-option-icon {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.status-option-sent.status-option-selected {
+  border-color: #7dd3fc;
+  background: #f0f9ff;
+  color: #075985;
+  box-shadow: 0 6px 18px rgb(14 165 233 / 12%);
+}
+
+.status-option-sent .status-option-icon {
+  background: #e0f2fe;
+  color: #0284c7;
+}
+
+.status-option-arrived.status-option-selected {
+  border-color: #6ee7b7;
+  background: #ecfdf5;
+  color: #047857;
+  box-shadow: 0 6px 18px rgb(16 185 129 / 12%);
+}
+
+.status-option-arrived .status-option-icon {
+  background: #d1fae5;
+  color: #059669;
+}
+
+.status-option-refund.status-option-selected {
+  border-color: #fda4af;
+  background: #fff1f2;
+  color: #be123c;
+  box-shadow: 0 6px 18px rgb(244 63 94 / 12%);
+}
+
+.status-option-refund .status-option-icon {
+  background: #ffe4e6;
+  color: #e11d48;
+}
+
+.dark .status-option {
+  border-color: #404040;
+  background: #171717;
+  color: #d4d4d4;
+}
+
+.dark .status-option-active.status-option-selected {
+  border-color: #b45309;
+  background: rgb(245 158 11 / 12%);
+  color: #fcd34d;
+}
+
+.dark .status-option-active .status-option-icon {
+  background: rgb(245 158 11 / 16%);
+  color: #fbbf24;
+}
+
+.dark .status-option-sent.status-option-selected {
+  border-color: #0369a1;
+  background: rgb(14 165 233 / 12%);
+  color: #7dd3fc;
+}
+
+.dark .status-option-sent .status-option-icon {
+  background: rgb(14 165 233 / 16%);
+  color: #38bdf8;
+}
+
+.dark .status-option-arrived.status-option-selected {
+  border-color: #047857;
+  background: rgb(16 185 129 / 12%);
+  color: #6ee7b7;
+}
+
+.dark .status-option-arrived .status-option-icon {
+  background: rgb(16 185 129 / 16%);
+  color: #34d399;
+}
+
+.dark .status-option-refund.status-option-selected {
+  border-color: #be123c;
+  background: rgb(244 63 94 / 12%);
+  color: #fda4af;
+}
+
+.dark .status-option-refund .status-option-icon {
+  background: rgb(244 63 94 / 16%);
+  color: #fb7185;
+}
+
+.refund-locked {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  border: 1px dashed #d4d4d4;
+  border-radius: 14px;
+  background: #fafafa;
+  padding: 14px;
+  color: #525252;
+}
+
+.refund-locked-icon {
+  display: flex;
+  height: 32px;
+  width: 32px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: #f5f5f5;
+  color: #737373;
+}
+
+.dark .refund-locked {
+  border-color: #525252;
+  background: #262626;
+  color: #d4d4d4;
+}
+
+.dark .refund-locked-icon {
+  background: #404040;
+  color: #a3a3a3;
+}
+
 .refund-picker {
   display: flex;
   width: 100%;
@@ -295,6 +472,12 @@ input[type='number']::-webkit-outer-spin-button {
 
 .animated-reveal-inner {
   min-height: 0;
+}
+
+@media (max-width: 480px) {
+  .status-picker-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -9,7 +9,6 @@ import {
   listShops, listTrash, restoreShop, saveEvidence, saveScreenshot, updateShop, type Shop,
 } from '@/lib/shopStore';
 
-const STATUSES = ['Активный', 'Отправлен', 'Доехал', 'Рефанд'] as const;
 const REFUND_METHODS = ['Отказ от рефаунда', 'Полный рефаунд', 'Частичный рефаунд'] as const;
 const MAX_IMAGE_SIZE = 10 * 1024 * 1024;
 const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
@@ -236,7 +235,18 @@ export default function App() {
 
   async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!form.seller_name.trim() || !form.item_name.trim() || (form.refund_method === 'Отказ от рефаунда' && !form.refund_reason.trim())) return;
+    if (!form.seller_name.trim() || !form.item_name.trim()) return;
+    const refundDecision = form.refund_method === 'Полный рефаунд' || form.refund_method === 'Частичный рефаунд';
+    const arrivedOrRefunded = form.status === 'Доехал' || form.status === 'Рефанд';
+    if (form.refund_method && !arrivedOrRefunded) {
+      setError('Рефаунд доступен только после статуса «Доехал».');
+      return;
+    }
+    if (form.status === 'Рефанд' && !refundDecision) {
+      setError('Для статуса «Рефанд» выберите полный или частичный рефаунд.');
+      return;
+    }
+    if (form.refund_method === 'Отказ от рефаунда' && !form.refund_reason.trim()) return;
     setSaving(true);
     let newLotPath = ''; let newEvidencePaths: string[] = [];
     try {
@@ -344,12 +354,50 @@ function OrderModal({ form, setForm, editingId, saving, screenshotPreview, scree
     requestAnimationFrame(() => input.setSelectionRange(Math.max(5, position - (event.key === 'Backspace' ? 1 : 0)), Math.max(5, position - (event.key === 'Backspace' ? 1 : 0))));
   };
   const hasRefundEvidence = form.refund_method === 'Полный рефаунд' || form.refund_method === 'Частичный рефаунд';
+  const refundIsAvailable = form.status === 'Доехал' || form.status === 'Рефанд';
+  const handleStatusChange = (status: string) => {
+    if (status === 'Рефанд' && !hasRefundEvidence) return;
+    if (status !== 'Доехал' && status !== 'Рефанд') {
+      setForm({ ...form, status, refund_method: '', refund_reason: '', evidence_path: '', evidence_paths: [], evidence_caption: '', arbitration_amount: '' });
+      return;
+    }
+    setForm({ ...form, status });
+  };
+  const handleRefundMethodChange = (value: string) => {
+    const refundDecision = value === 'Полный рефаунд' || value === 'Частичный рефаунд';
+    setForm({
+      ...form,
+      refund_method: value,
+      status: refundDecision ? 'Рефанд' : form.status === 'Рефанд' ? 'Доехал' : form.status,
+      refund_reason: value === 'Отказ от рефаунда' ? form.refund_reason : '',
+      evidence_path: refundDecision ? form.evidence_path : '',
+      evidence_paths: refundDecision ? form.evidence_paths : [],
+      evidence_caption: refundDecision ? form.evidence_caption : '',
+      arbitration_amount: refundDecision ? form.arbitration_amount : '',
+    });
+  };
   return <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"><div className="animate-modal-backdrop absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} /><form onSubmit={onSave} className="animate-modal-panel custom-scrollbar relative max-h-[94vh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl dark:bg-neutral-900 sm:max-w-2xl sm:rounded-3xl sm:p-7"><div className="mb-6 flex items-start justify-between"><div><div className="mb-2 text-xs font-semibold text-orange-600">Площадка AliExpress</div><h2 className="text-xl font-semibold">{editingId ? 'Редактировать заказ' : 'Новый заказ'}</h2></div><button type="button" onClick={onClose} className="rounded-xl p-2 text-neutral-400 transition hover:bg-neutral-100 dark:hover:bg-neutral-800"><X size={19} /></button></div>
     <div className="space-y-5"><FormSection title="Продавец и лот"><TextField label="Название шопа" value={form.seller_name} onChange={(value) => update('seller_name', value)} required placeholder="Например, Best Store" /><TextField label="Название лота" value={form.item_name} onChange={(value) => update('item_name', value)} required placeholder="Название или описание товара" /><UploadField label="Скрин лота" multiple={false} preview={screenshotPreview} fileCount={screenshotFile ? 1 : 0} onChange={(event) => onImageChange(event, 'lot')} /></FormSection>
       <FormSection title="Данные аккаунта и получателя"><div className="grid gap-4 sm:grid-cols-2"><TextField label="First Name" value={form.recipient_first_name} onChange={(value) => update('recipient_first_name', value)} placeholder="Имя" /><TextField label="Second Name" value={form.recipient_last_name} onChange={(value) => update('recipient_last_name', value)} placeholder="Фамилия" /></div><TextField label="Gmail аккаунта" type="email" value={form.recipient_email} onChange={(value) => update('recipient_email', value)} placeholder="example@gmail.com" /><label className="block"><span className="text-sm font-medium">Номер телефона</span><input type="tel" value={formatPhoneMask(form.recipient_phone)} onFocus={focusPhoneInput} onKeyDown={handlePhoneKeyDown} onChange={(event) => onPhoneChange(event.target.value)} className={fieldClassName()} inputMode="numeric" /></label><div className="grid gap-4 sm:grid-cols-3"><div className="sm:col-span-2"><TextField label="Адрес доставки" value={form.recipient_address} onChange={(value) => update('recipient_address', value)} placeholder="Страна, город, улица, дом, квартира" /></div><TextField label="Почтовый индекс" value={form.recipient_zip} onChange={(value) => update('recipient_zip', value)} placeholder="01001" /></div></FormSection>
       <FormSection title="Суммы и время"><div className="grid gap-4 sm:grid-cols-2"><MoneyField label="Сумма прогрева (₴)" amount={form.warmup_amount} onAmount={(value) => update('warmup_amount', value)} /><TextField label="Единиц прогрева" type="number" min="0" step="1" value={form.warmup_units} onChange={(value) => update('warmup_units', value)} placeholder="0" /></div><MoneyField label="Сумма паков (₴)" amount={form.hung_amount} onAmount={(value) => update('hung_amount', value)} /><div className="grid gap-4 sm:grid-cols-2"><TextField label="Во сколько повесили прогрев" type="text" value={form.warmup_at} onChange={(value) => update('warmup_at', formatDateTimeInput(value))} placeholder="ДД.ММ.ГГГГ 00:00" dateTimeMask /><TextField label="Во сколько отправили прогрев" type="text" value={form.warmup_sent_at} onChange={(value) => update('warmup_sent_at', formatDateTimeInput(value))} placeholder="ДД.ММ.ГГГГ 00:00" dateTimeMask /><TextField label="Во сколько повесили пак" type="text" value={form.hung_at} onChange={(value) => update('hung_at', formatDateTimeInput(value))} placeholder="ДД.ММ.ГГГГ 00:00" dateTimeMask /><TextField label="Во сколько отправили пак" type="text" value={form.sent_at} onChange={(value) => update('sent_at', formatDateTimeInput(value))} placeholder="ДД.ММ.ГГГГ 00:00" dateTimeMask /></div></FormSection>
-      <FormSection title="Рефаунд и арбитраж"><RefundMethodPicker value={form.refund_method} onChange={(value) => update('refund_method', value)} /><AnimatedReveal show={Boolean(form.refund_method)}><div className="space-y-4 pt-1">{form.refund_method === 'Отказ от рефаунда' && <AnimatedReveal show><TextField label="Почему отказ от рефаунда" value={form.refund_reason} onChange={(value) => update('refund_reason', value)} required placeholder="Опишите причину отказа" /></AnimatedReveal>}{hasRefundEvidence && <AnimatedReveal show><div className="space-y-4"><UploadField label={`Скрины доказательств — ${form.refund_method.toLowerCase()}`} multiple preview={evidencePreviews[0] ?? ''} fileCount={evidenceFiles.length || form.evidence_paths.length} onChange={(event) => onImageChange(event, 'evidence')} /><TextField label="Подпись к скринам" value={form.evidence_caption} onChange={(value) => update('evidence_caption', value)} placeholder="Например, переписка с продавцом" /><TextField label="Конечная сумма решения арбитража (₴)" type="number" min="0" step="0.01" value={form.arbitration_amount} onChange={(value) => update('arbitration_amount', value)} placeholder="0.00" /></div></AnimatedReveal>}{form.refund_method && <AnimatedReveal show><label className="block"><span className="text-sm font-medium">Статус</span><select value={form.status} onChange={(event) => update('status', event.target.value)} className={fieldClassName()}>{STATUSES.map((status) => <option key={status}>{status}</option>)}</select></label></AnimatedReveal>}</div></AnimatedReveal></FormSection></div>
+      <FormSection title="Статус заказа"><StatusPicker value={form.status} refundMethod={form.refund_method} onChange={handleStatusChange} /></FormSection>
+      <FormSection title="Рефаунд и арбитраж">{!refundIsAvailable ? <div className="refund-locked"><div className="refund-locked-icon"><Clock3 size={18} /></div><div><p className="font-semibold">Рефаунд пока недоступен</p><p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">Сначала отметьте заказ как «Доехал», затем появятся варианты рефаунда.</p></div></div> : <><RefundMethodPicker value={form.refund_method} onChange={handleRefundMethodChange} /><AnimatedReveal show={Boolean(form.refund_method)}><div className="space-y-4 pt-1">{form.refund_method === 'Отказ от рефаунда' && <AnimatedReveal show><TextField label="Почему отказ от рефаунда" value={form.refund_reason} onChange={(value) => update('refund_reason', value)} required placeholder="Опишите причину отказа" /></AnimatedReveal>}{hasRefundEvidence && <AnimatedReveal show><div className="space-y-4"><UploadField label={`Скрины доказательств — ${form.refund_method.toLowerCase()}`} multiple preview={evidencePreviews[0] ?? ''} fileCount={evidenceFiles.length || form.evidence_paths.length} onChange={(event) => onImageChange(event, 'evidence')} /><TextField label="Подпись к скринам" value={form.evidence_caption} onChange={(value) => update('evidence_caption', value)} placeholder="Например, переписка с продавцом" /><TextField label="Конечная сумма решения арбитража (₴)" type="number" min="0" step="0.01" value={form.arbitration_amount} onChange={(value) => update('arbitration_amount', value)} placeholder="0.00" /></div></AnimatedReveal>}</div></AnimatedReveal></>}</FormSection></div>
     <div className="mt-7 flex gap-3 border-t border-neutral-100 pt-5 dark:border-neutral-800"><button type="button" onClick={onClose} className="flex-1 rounded-xl border border-neutral-300 px-4 py-3 text-sm font-semibold transition hover:bg-neutral-50 active:scale-95 dark:border-neutral-700 dark:hover:bg-neutral-800">Отмена</button><button type="submit" disabled={saving || !form.seller_name.trim() || !form.item_name.trim()} className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white transition duration-200 hover:-translate-y-0.5 hover:bg-emerald-700 active:scale-95 disabled:opacity-50">{saving && <Loader2 size={17} className="animate-spin" />}{editingId ? 'Сохранить изменения' : 'Добавить заказ'}</button></div></form></div>;
+}
+
+function StatusPicker({ value, refundMethod, onChange }: { value: string; refundMethod: string; onChange: (value: string) => void }) {
+  const refundDecision = refundMethod === 'Полный рефаунд' || refundMethod === 'Частичный рефаунд';
+  const options = [
+    { value: 'Активный', description: 'Заказ создан', icon: <Clock3 size={17} />, tone: 'active' },
+    { value: 'Отправлен', description: 'Заказ в пути', icon: <Send size={17} />, tone: 'sent' },
+    { value: 'Доехал', description: 'Можно решать по рефаунду', icon: <MapPin size={17} />, tone: 'arrived' },
+    { value: 'Рефанд', description: 'Есть решение по возврату', icon: <RotateCcw size={17} />, tone: 'refund' },
+  ];
+
+  return <div><div className="status-picker-grid" role="radiogroup" aria-label="Статус заказа">{options.map((option) => {
+    const disabled = option.value === 'Рефанд' && !refundDecision;
+    return <button type="button" role="radio" aria-checked={value === option.value} disabled={disabled} key={option.value} onClick={() => onChange(option.value)} className={`status-option status-option-${option.tone} ${value === option.value ? 'status-option-selected' : ''}`}><span className="status-option-icon">{option.icon}</span><span className="min-w-0 text-left"><span className="block font-semibold">{option.value}</span><span className="mt-0.5 block text-xs opacity-70">{option.description}</span></span></button>;
+  })}</div>{!refundDecision && <p className="mt-3 flex items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400"><span className="h-1.5 w-1.5 rounded-full bg-neutral-400" />Статус «Рефанд» откроется после выбора полного или частичного рефаунда.</p>}</div>;
 }
 
 function RefundMethodPicker({ value, onChange }: { value: string; onChange: (value: string) => void }) {
