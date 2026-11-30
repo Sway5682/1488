@@ -57,6 +57,13 @@ const statusStyles: Record<string, string> = {
   Рефанд: 'bg-rose-50 text-rose-700 ring-rose-200',
 };
 
+const statusLabels: Record<string, string> = {
+  Активный: 'Успешно повешен',
+  Отправлен: 'В транзите',
+  Доехал: 'На отделении',
+  Рефанд: 'Решено',
+};
+
 function money(value: number, showDecimals = true) {
   return value.toLocaleString('ru-RU', showDecimals
     ? { minimumFractionDigits: 2, maximumFractionDigits: 2 }
@@ -236,14 +243,13 @@ export default function App() {
   async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!form.seller_name.trim() || !form.item_name.trim()) return;
-    const refundDecision = form.refund_method === 'Полный рефаунд' || form.refund_method === 'Частичный рефаунд';
     const arrivedOrRefunded = form.status === 'Доехал' || form.status === 'Рефанд';
     if (form.refund_method && !arrivedOrRefunded) {
-      setError('Рефаунд доступен только после статуса «Доехал».');
+      setError('Рефаунд доступен только после статуса «На отделении».');
       return;
     }
-    if (form.status === 'Рефанд' && !refundDecision) {
-      setError('Для статуса «Рефанд» выберите полный или частичный рефаунд.');
+    if (form.status === 'Рефанд' && !form.refund_method) {
+      setError('Для статуса «Решено» выберите вариант рефаунда или отказ от него.');
       return;
     }
     if (form.refund_method === 'Отказ от рефаунда' && !form.refund_reason.trim()) return;
@@ -328,7 +334,7 @@ function OrderRow({ shop, exchangeRate, showDecimals, onEdit, onDelete }: { shop
     <td className="px-4 py-4 text-right"><div className="font-semibold text-amber-600">{orderAmount(Number(shop.hung_amount), shop.hung_currency, exchangeRate, showDecimals)}</div></td>
     <td className="px-4 py-4"><div className="space-y-1.5 whitespace-nowrap text-xs text-neutral-600 dark:text-neutral-300"><div className="flex items-center gap-1.5"><Clock3 size={13} /> Пак: {formatDateTime(shop.hung_at)}</div><div className="flex items-center gap-1.5"><Send size={13} /> Пак отправлен: {formatDateTime(shop.sent_at)}</div><div className="flex items-center gap-1.5"><Flame size={13} /> Прогрев: {formatDateTime(shop.warmup_at)}</div><div className="flex items-center gap-1.5"><Send size={13} /> Прогрев отправлен: {formatDateTime(shop.warmup_sent_at)}</div></div></td>
     <td className="px-4 py-4"><div className="font-semibold">{shop.warmup_units ? `${shop.warmup_units} ед.` : '—'}</div><div className="mt-1 text-xs text-orange-600">{orderAmount(Number(shop.warmup_amount), shop.warmup_currency, exchangeRate, showDecimals)}</div></td>
-    <td className="px-4 py-4"><span className={`inline-block rounded-full px-2.5 py-1 text-xs font-medium ring-1 ${statusStyles[shop.status] ?? 'bg-neutral-100 text-neutral-600 ring-neutral-200'}`}>{shop.status}</span></td>
+    <td className="px-4 py-4"><span className={`inline-block rounded-full px-2.5 py-1 text-xs font-medium ring-1 ${statusStyles[shop.status] ?? 'bg-neutral-100 text-neutral-600 ring-neutral-200'}`}>{statusLabels[shop.status] ?? shop.status}</span></td>
     <td className="max-w-[180px] px-4 py-4"><div className="line-clamp-2 text-neutral-600 dark:text-neutral-300">{shop.refund_method || 'Не указан'}</div>{shop.refund_reason && <div className="mt-1 text-xs text-neutral-400">{shop.refund_reason}</div>}{paths[0] && getEvidence(paths[0]) && <a href={getEvidence(paths[0])} target="_blank" rel="noreferrer" className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-medium text-rose-600"><img src={getEvidence(paths[0])} alt="Доказательства" className="h-10 w-12 rounded border object-cover" />{paths.length > 1 ? `${paths.length} скрина` : 'Скрин'}</a>}{shop.arbitration_amount > 0 && <div className="mt-1.5 font-semibold text-rose-600">{displayAmount(Number(shop.arbitration_amount), showDecimals)}</div>}</td>
     <td className="whitespace-nowrap px-4 py-4 text-right"><button onClick={onEdit} className="rounded-lg p-2 text-neutral-400 transition duration-200 hover:-translate-y-0.5 hover:bg-sky-50 hover:text-sky-600 active:scale-90"><Pencil size={16} /></button><button onClick={onDelete} className="rounded-lg p-2 text-neutral-400 transition duration-200 hover:-translate-y-0.5 hover:bg-rose-50 hover:text-rose-600 active:scale-90"><Trash2 size={16} /></button></td>
   </tr>;
@@ -356,7 +362,7 @@ function OrderModal({ form, setForm, editingId, saving, screenshotPreview, scree
   const hasRefundEvidence = form.refund_method === 'Полный рефаунд' || form.refund_method === 'Частичный рефаунд';
   const refundIsAvailable = form.status === 'Доехал' || form.status === 'Рефанд';
   const handleStatusChange = (status: string) => {
-    if (status === 'Рефанд' && !hasRefundEvidence) return;
+    if (status === 'Рефанд' && !form.refund_method) return;
     if (status !== 'Доехал' && status !== 'Рефанд') {
       setForm({ ...form, status, refund_method: '', refund_reason: '', evidence_path: '', evidence_paths: [], evidence_caption: '', arbitration_amount: '' });
       return;
@@ -368,7 +374,7 @@ function OrderModal({ form, setForm, editingId, saving, screenshotPreview, scree
     setForm({
       ...form,
       refund_method: value,
-      status: refundDecision ? 'Рефанд' : form.status === 'Рефанд' ? 'Доехал' : form.status,
+      status: value ? 'Рефанд' : form.status,
       refund_reason: value === 'Отказ от рефаунда' ? form.refund_reason : '',
       evidence_path: refundDecision ? form.evidence_path : '',
       evidence_paths: refundDecision ? form.evidence_paths : [],
@@ -381,23 +387,23 @@ function OrderModal({ form, setForm, editingId, saving, screenshotPreview, scree
       <FormSection title="Данные аккаунта и получателя"><div className="grid gap-4 sm:grid-cols-2"><TextField label="First Name" value={form.recipient_first_name} onChange={(value) => update('recipient_first_name', value)} placeholder="Имя" /><TextField label="Second Name" value={form.recipient_last_name} onChange={(value) => update('recipient_last_name', value)} placeholder="Фамилия" /></div><TextField label="Gmail аккаунта" type="email" value={form.recipient_email} onChange={(value) => update('recipient_email', value)} placeholder="example@gmail.com" /><label className="block"><span className="text-sm font-medium">Номер телефона</span><input type="tel" value={formatPhoneMask(form.recipient_phone)} onFocus={focusPhoneInput} onKeyDown={handlePhoneKeyDown} onChange={(event) => onPhoneChange(event.target.value)} className={fieldClassName()} inputMode="numeric" /></label><div className="grid gap-4 sm:grid-cols-3"><div className="sm:col-span-2"><TextField label="Адрес доставки" value={form.recipient_address} onChange={(value) => update('recipient_address', value)} placeholder="Страна, город, улица, дом, квартира" /></div><TextField label="Почтовый индекс" value={form.recipient_zip} onChange={(value) => update('recipient_zip', value)} placeholder="01001" /></div></FormSection>
       <FormSection title="Суммы и время"><div className="grid gap-4 sm:grid-cols-2"><MoneyField label="Сумма прогрева (₴)" amount={form.warmup_amount} onAmount={(value) => update('warmup_amount', value)} /><TextField label="Единиц прогрева" type="number" min="0" step="1" value={form.warmup_units} onChange={(value) => update('warmup_units', value)} placeholder="0" /></div><MoneyField label="Сумма паков (₴)" amount={form.hung_amount} onAmount={(value) => update('hung_amount', value)} /><div className="grid gap-4 sm:grid-cols-2"><TextField label="Во сколько повесили прогрев" type="text" value={form.warmup_at} onChange={(value) => update('warmup_at', formatDateTimeInput(value))} placeholder="ДД.ММ.ГГГГ 00:00" dateTimeMask /><TextField label="Во сколько отправили прогрев" type="text" value={form.warmup_sent_at} onChange={(value) => update('warmup_sent_at', formatDateTimeInput(value))} placeholder="ДД.ММ.ГГГГ 00:00" dateTimeMask /><TextField label="Во сколько повесили пак" type="text" value={form.hung_at} onChange={(value) => update('hung_at', formatDateTimeInput(value))} placeholder="ДД.ММ.ГГГГ 00:00" dateTimeMask /><TextField label="Во сколько отправили пак" type="text" value={form.sent_at} onChange={(value) => update('sent_at', formatDateTimeInput(value))} placeholder="ДД.ММ.ГГГГ 00:00" dateTimeMask /></div></FormSection>
       <FormSection title="Статус заказа"><StatusPicker value={form.status} refundMethod={form.refund_method} onChange={handleStatusChange} /></FormSection>
-      <FormSection title="Рефаунд и арбитраж">{!refundIsAvailable ? <div className="refund-locked"><div className="refund-locked-icon"><Clock3 size={18} /></div><div><p className="font-semibold">Рефаунд пока недоступен</p><p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">Сначала отметьте заказ как «Доехал», затем появятся варианты рефаунда.</p></div></div> : <><RefundMethodPicker value={form.refund_method} onChange={handleRefundMethodChange} /><AnimatedReveal show={Boolean(form.refund_method)}><div className="space-y-4 pt-1">{form.refund_method === 'Отказ от рефаунда' && <AnimatedReveal show><TextField label="Почему отказ от рефаунда" value={form.refund_reason} onChange={(value) => update('refund_reason', value)} required placeholder="Опишите причину отказа" /></AnimatedReveal>}{hasRefundEvidence && <AnimatedReveal show><div className="space-y-4"><UploadField label={`Скрины доказательств — ${form.refund_method.toLowerCase()}`} multiple preview={evidencePreviews[0] ?? ''} fileCount={evidenceFiles.length || form.evidence_paths.length} onChange={(event) => onImageChange(event, 'evidence')} /><TextField label="Подпись к скринам" value={form.evidence_caption} onChange={(value) => update('evidence_caption', value)} placeholder="Например, переписка с продавцом" /><TextField label="Конечная сумма решения арбитража (₴)" type="number" min="0" step="0.01" value={form.arbitration_amount} onChange={(value) => update('arbitration_amount', value)} placeholder="0.00" /></div></AnimatedReveal>}</div></AnimatedReveal></>}</FormSection></div>
+      <FormSection title="Рефаунд и арбитраж">{!refundIsAvailable ? <div className="refund-locked"><div className="refund-locked-icon"><Clock3 size={18} /></div><div><p className="font-semibold">Рефаунд пока недоступен</p><p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">Сначала отметьте заказ как «На отделении», затем появятся варианты рефаунда.</p></div></div> : <><RefundMethodPicker value={form.refund_method} onChange={handleRefundMethodChange} /><AnimatedReveal show={Boolean(form.refund_method)}><div className="space-y-4 pt-1">{form.refund_method === 'Отказ от рефаунда' && <AnimatedReveal show><TextField label="Почему отказ от рефаунда" value={form.refund_reason} onChange={(value) => update('refund_reason', value)} required placeholder="Опишите причину отказа" /></AnimatedReveal>}{hasRefundEvidence && <AnimatedReveal show><div className="space-y-4"><UploadField label={`Скрины доказательств — ${form.refund_method.toLowerCase()}`} multiple preview={evidencePreviews[0] ?? ''} fileCount={evidenceFiles.length || form.evidence_paths.length} onChange={(event) => onImageChange(event, 'evidence')} /><TextField label="Подпись к скринам" value={form.evidence_caption} onChange={(value) => update('evidence_caption', value)} placeholder="Например, переписка с продавцом" /><TextField label="Конечная сумма решения арбитража (₴)" type="number" min="0" step="0.01" value={form.arbitration_amount} onChange={(value) => update('arbitration_amount', value)} placeholder="0.00" /></div></AnimatedReveal>}</div></AnimatedReveal></>}</FormSection></div>
     <div className="mt-7 flex gap-3 border-t border-neutral-100 pt-5 dark:border-neutral-800"><button type="button" onClick={onClose} className="flex-1 rounded-xl border border-neutral-300 px-4 py-3 text-sm font-semibold transition hover:bg-neutral-50 active:scale-95 dark:border-neutral-700 dark:hover:bg-neutral-800">Отмена</button><button type="submit" disabled={saving || !form.seller_name.trim() || !form.item_name.trim()} className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white transition duration-200 hover:-translate-y-0.5 hover:bg-emerald-700 active:scale-95 disabled:opacity-50">{saving && <Loader2 size={17} className="animate-spin" />}{editingId ? 'Сохранить изменения' : 'Добавить заказ'}</button></div></form></div>;
 }
 
 function StatusPicker({ value, refundMethod, onChange }: { value: string; refundMethod: string; onChange: (value: string) => void }) {
-  const refundDecision = refundMethod === 'Полный рефаунд' || refundMethod === 'Частичный рефаунд';
+  const hasRefundMethod = Boolean(refundMethod);
   const options = [
-    { value: 'Активный', description: 'Заказ создан', icon: <Clock3 size={17} />, tone: 'active' },
-    { value: 'Отправлен', description: 'Заказ в пути', icon: <Send size={17} />, tone: 'sent' },
-    { value: 'Доехал', description: 'Можно решать по рефаунду', icon: <MapPin size={17} />, tone: 'arrived' },
-    { value: 'Рефанд', description: 'Есть решение по возврату', icon: <RotateCcw size={17} />, tone: 'refund' },
+    { value: 'Активный', label: 'Успешно повешен', description: 'Пак успешно размещён', icon: <Clock3 size={17} />, tone: 'active' },
+    { value: 'Отправлен', label: 'В транзите', description: 'Посылка в пути', icon: <Send size={17} />, tone: 'sent' },
+    { value: 'Доехал', label: 'На отделении', description: 'Посылка прибыла', icon: <MapPin size={17} />, tone: 'arrived' },
+    { value: 'Рефанд', label: 'Решено', description: 'Рефаунд или отказ завершён', icon: <RotateCcw size={17} />, tone: 'refund' },
   ];
 
   return <div><div className="status-picker-grid" role="radiogroup" aria-label="Статус заказа">{options.map((option) => {
-    const disabled = option.value === 'Рефанд' && !refundDecision;
-    return <button type="button" role="radio" aria-checked={value === option.value} disabled={disabled} key={option.value} onClick={() => onChange(option.value)} className={`status-option status-option-${option.tone} ${value === option.value ? 'status-option-selected' : ''}`}><span className="status-option-icon">{option.icon}</span><span className="min-w-0 text-left"><span className="block font-semibold">{option.value}</span><span className="mt-0.5 block text-xs opacity-70">{option.description}</span></span></button>;
-  })}</div>{!refundDecision && <p className="mt-3 flex items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400"><span className="h-1.5 w-1.5 rounded-full bg-neutral-400" />Статус «Рефанд» откроется после выбора полного или частичного рефаунда.</p>}</div>;
+    const disabled = option.value === 'Рефанд' && !hasRefundMethod;
+    return <button type="button" role="radio" aria-checked={value === option.value} disabled={disabled} key={option.value} onClick={() => onChange(option.value)} className={`status-option status-option-${option.tone} ${value === option.value ? 'status-option-selected' : ''}`}><span className="status-option-icon">{option.icon}</span><span className="min-w-0 text-left"><span className="block font-semibold">{option.label}</span><span className="mt-0.5 block text-xs opacity-70">{option.description}</span></span></button>;
+  })}</div>{!hasRefundMethod && <p className="mt-3 flex items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400"><span className="h-1.5 w-1.5 rounded-full bg-neutral-400" />Статус «Решено» откроется после выбора варианта рефаунда или отказа от него.</p>}</div>;
 }
 
 function RefundMethodPicker({ value, onChange }: { value: string; onChange: (value: string) => void }) {
